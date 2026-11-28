@@ -5,7 +5,7 @@
 #   2. final:    the official image + our backend module + the rebuilt frontend.
 # Nothing upstream is edited except one line appended to the frontend module
 # registry (frontend/src/modules/_registry.ts) so the page is registered.
-ARG OCE_VERSION=20.4.1
+ARG OCE_VERSION=20.5.0
 
 FROM node:26.10-alpine AS frontend-build
 ARG OCE_VERSION

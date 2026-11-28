@@ -10,7 +10,7 @@ permissions:
   packages: write
 
 env:
-  OCE_VERSION: "20.4.1"
+  OCE_VERSION: "20.5.0"
 
 jobs:
   backend-checks:

@@ -201,7 +201,9 @@ class PayRunService:
                 cnss_employee_rate=settings.cnss_employee_rate,
                 cnss_employer_rate=settings.cnss_employer_rate,
             )
-            lines.append(self._line(wm.worker_id, wm.worker_name, wm.worker_type, wm.present_days, wm.absent_days,
+            # Monthly workers are paid for unrecorded days, so count them as present on the payslip.
+            present = wm.present_days + (wm.unrecorded_days if wm.worker_type != "daily" else 0)
+            lines.append(self._line(wm.worker_id, wm.worker_name, wm.worker_type, present, wm.absent_days,
                                     wm.absence_deduction, ps))
         # Workers with only an advance/adjustment this month (e.g. moved away before the month).
         for wid in wids - seen:
@@ -470,6 +472,8 @@ class PayRunService:
         run = await self._closed(project_id, month)
         if run is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Approve the month first")
+        if data.payment_date > date.today():
+            raise HTTPException(422, "The payment date cannot be in the future")
         settings = await self.base.get_settings(project_id)
         fin = FinanceService(self.session)
         _, end = _month_bounds(month)
