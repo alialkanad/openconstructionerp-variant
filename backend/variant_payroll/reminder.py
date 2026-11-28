@@ -35,6 +35,9 @@ def _hhmm(value: str) -> tuple[int, int]:
 
 async def run_once(now_utc: datetime | None = None) -> int:
     """One pass over all projects. Returns the number of reminders sent."""
+    import app.modules.contacts.models  # noqa: F401  - make sure FK targets are registered
+    import app.modules.projects.models  # noqa: F401
+    import app.modules.users.models  # noqa: F401
     from app.database import async_session_factory
     from app.modules.variant_payroll import payroll_math as pm
     from app.modules.variant_payroll.models import PayrollSettings, ReminderLog
@@ -50,7 +53,8 @@ async def run_once(now_utc: datetime | None = None) -> int:
                 )
             )
         ).scalars().all()
-        for st in rows:
+        targets = [(st.project_id, st) for st in rows]
+        for project_id, st in targets:
             try:
                 tz = ZoneInfo(st.timezone or "Africa/Djibouti")
                 local = now_utc.astimezone(tz)
@@ -91,7 +95,7 @@ async def run_once(now_utc: datetime | None = None) -> int:
                 await session.commit()
             except Exception:
                 await session.rollback()
-                logger.exception("variant_payroll reminder failed for project %s", st.project_id)
+                logger.exception("variant_payroll reminder failed for project %s", project_id)
     return sent
 
 
