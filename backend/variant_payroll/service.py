@@ -396,7 +396,8 @@ class PayrollService:
                 body_key="variant_payroll.notify.sheet_submitted_body",
                 body_context={"project": name, "date": day.isoformat()},
                 entity_type="variant_payroll_sheet",
-                entity_id=f"{project_id}:{day.isoformat()}",
+                entity_id=str(project_id),
+                metadata={"date": day.isoformat()},
                 action_url=f"/monthly-payroll?project={project_id}&date={day.isoformat()}",
             )
         except Exception:

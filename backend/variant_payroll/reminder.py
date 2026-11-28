@@ -128,7 +128,8 @@ async def _notify(session, user_id, project_id, day: date, kind: str) -> None:
         else "variant_payroll.notify.attendance_late_body",
         body_context={"project": project.name if project else "", "date": day.isoformat()},
         entity_type="variant_payroll_sheet",
-        entity_id=f"{project_id}:{day.isoformat()}",
+        entity_id=str(project_id),
+            metadata={"date": day.isoformat()},
         action_url=f"/monthly-payroll?project={project_id}&date={day.isoformat()}&tab=attendance",
     )
 
