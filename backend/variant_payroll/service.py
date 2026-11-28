@@ -389,17 +389,18 @@ class PayrollService:
             from app.modules.notifications.service import NotificationService
 
             name = await self._project_name(project_id)
-            await NotificationService(self.session).notify_users(
-                [settings.approver_user_id],
-                "submittal_submitted",
-                "variant_payroll.notify.sheet_submitted_title",
-                body_key="variant_payroll.notify.sheet_submitted_body",
-                body_context={"project": name, "date": day.isoformat()},
-                entity_type="variant_payroll_sheet",
-                entity_id=str(project_id),
-                metadata={"date": day.isoformat()},
-                action_url=f"/monthly-payroll?project={project_id}&date={day.isoformat()}",
-            )
+            async with self.session.begin_nested():  # a failed notification must not undo the sheet
+                await NotificationService(self.session).notify_users(
+                    [settings.approver_user_id],
+                    "submittal_submitted",
+                    "variant_payroll.notify.sheet_submitted_title",
+                    body_key="variant_payroll.notify.sheet_submitted_body",
+                    body_context={"project": name, "date": day.isoformat()},
+                    entity_type="variant_payroll_sheet",
+                    entity_id=str(project_id),
+                    metadata={"date": day.isoformat()},
+                    action_url=f"/monthly-payroll?project={project_id}&date={day.isoformat()}",
+                )
         except Exception:
             logger.exception("variant_payroll: approver notification failed")
 
