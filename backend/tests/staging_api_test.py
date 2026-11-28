@@ -26,9 +26,8 @@ show("workers",call("GET",f"{V}/projects/{P}/workers"))
 from datetime import datetime, timezone
 from app.modules.variant_payroll.reminder import run_once
 n=asyncio.run(run_once(datetime(2026,11,28,15,5,tzinfo=timezone.utc))); print("REMINDERS_SENT",n)
-n=asyncio.run(run_once(datetime(2026,11,28,15,10,tzinfo=timezone.utc))); print("REMINDERS_SENT_AGAIN",n)
-nt=call("GET","/notifications/?limit=5")[1]; items=nt if isinstance(nt,list) else nt.get("items",[])
-for i in items[:3]: print("NOTIF",i.get("title_default"),"|",i.get("body_default"),"|",i.get("action_url"))
+nt=call("GET","/notifications/?limit=10")[1]; items=nt if isinstance(nt,list) else nt.get("items",[])
+for i in [x for x in items if "variant_payroll" in (x.get("title_key") or "")][:4]: print("NOTIF",i.get("title_default"),"|",i.get("body_default"),"|",i.get("action_url"))
 show("pending",call("GET",f"{V}/me/pending"))
 sh=show("sheet_get",call("GET",f"{V}/projects/{P}/sheets/2026-11-26"),["saved","is_working_day","status","lines","can_approve"])
 lines=[{"worker_id":w1["id"],"status":"absent","day_wage":"0","paid_amount":"0"},{"worker_id":w2["id"],"status":"present","day_wage":"0","paid_amount":"2000"},{"worker_id":w3["id"],"status":"half","day_wage":"1600","paid_amount":"800"}]
