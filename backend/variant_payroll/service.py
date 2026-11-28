@@ -341,16 +341,16 @@ class PayrollService:
     ) -> AttendanceSheet:
         settings = await self.effective_settings(project_id)
         if day > date.today() + timedelta(days=1):
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Cannot record attendance in the future")
+            raise HTTPException(422, "Cannot record attendance in the future")
         sheet = await self._sheet(project_id, day)
         if sheet is not None and sheet.status == "approved" and role not in MANAGER_ROLES:
             raise HTTPException(status.HTTP_409_CONFLICT, "This day is approved; ask the engineer to reopen it")
         allowed = {w.id for w, _ in await self.workers_on(project_id, day, day)}
         bad = [ln.worker_id for ln in data.lines if ln.worker_id not in allowed]
         if bad:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Some workers are not on this project that day")
+            raise HTTPException(422, "Some workers are not on this project that day")
         if sheet is None:
-            sheet = AttendanceSheet(project_id=project_id, work_date=day, status="draft")
+            sheet = AttendanceSheet(project_id=project_id, work_date=day, status="draft", lines=[])
             self.session.add(sheet)
             await self.session.flush()
         by_worker = {ln.worker_id: ln for ln in sheet.lines}

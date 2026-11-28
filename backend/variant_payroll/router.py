@@ -245,7 +245,7 @@ async def month_view(project_id: uuid.UUID, month: str, user_id: CurrentUserId, 
         y, m = (int(x) for x in month.split("-"))
         date(y, m, 1)
     except ValueError as exc:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "month must be YYYY-MM") from exc
+        raise HTTPException(422, "month must be YYYY-MM") from exc
     return await PayrollService(session).month(project_id, y, m)
 
 
