@@ -45,6 +45,14 @@ def test_partial_month_paid_by_day():
     assert r.earned == D(2000) * len(days)
 
 
+def test_partial_month_unrecorded_not_deducted():
+    days = pm.working_days(date(2026, 12, 1), date(2026, 12, 12), WE)
+    lines = {days[0]: ("absent", D(0), D(0))}
+    r = pm.roll_up_worker(worker_id="e", worker_type="monthly_attendance", monthly_salary=D(52000), divisor=26,
+                          expected_days=days, lines=lines, full_period=False)
+    assert r.earned == D(2000) * (len(days) - 1)
+
+
 def test_daily_worker_wages():
     days = pm.working_days(date(2026, 12, 1), date(2026, 12, 3), WE)
     lines = {days[0]: ("present", D(1500), D(1500)), days[1]: ("half", D(1600), D(0))}

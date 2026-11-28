@@ -9,6 +9,8 @@ Rules agreed with Variant Architecture Studio (Djibouti):
   day value per half day. Paid leave is not deducted.
 * ``daily`` workers earn the ``day_wage`` written on each day's line
   (half a day earns half). Absent earns nothing.
+* A working day the foreman did not record is flagged as "unrecorded": it is
+  never deducted from a monthly worker and never paid to a day worker.
 """
 
 from __future__ import annotations
@@ -142,7 +144,8 @@ def roll_up_worker(
     elif full_period:
         wm.earned = money(Decimal(monthly_salary) - wm.absence_deduction)
     else:
-        paid_days = wm.present_days + wm.paid_leave_days
+        # Unrecorded days are flagged, not deducted - same rule as a full month.
+        paid_days = wm.present_days + wm.paid_leave_days + wm.unrecorded_days
         wm.earned = money(dv * paid_days)
     wm.cash_paid = money(wm.cash_paid)
     wm.absence_deduction = money(wm.absence_deduction)
