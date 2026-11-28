@@ -53,7 +53,22 @@ async def run_once(now_utc: datetime | None = None) -> int:
                 )
             )
         ).scalars().all()
-        targets = [(st.project_id, st) for st in rows]
+        from types import SimpleNamespace
+
+        targets = [
+            (
+                st.project_id,
+                SimpleNamespace(
+                    project_id=st.project_id,
+                    foreman_user_id=st.foreman_user_id,
+                    timezone=st.timezone,
+                    weekend_days=st.weekend_days,
+                    reminder_time=st.reminder_time,
+                    morning_reminder_time=st.morning_reminder_time,
+                ),
+            )
+            for st in rows
+        ]
         for project_id, st in targets:
             try:
                 tz = ZoneInfo(st.timezone or "Africa/Djibouti")

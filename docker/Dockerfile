@@ -18,8 +18,10 @@ COPY frontend/variant-payroll/ src/modules/variant-payroll/
 COPY docker/register_modules.mjs /tmp/register_modules.mjs
 RUN node /tmp/register_modules.mjs src/modules/_registry.ts variant-payroll:variantPayroll
 # Upstream's full typecheck is skipped (it is upstream's gate, already passed at
-# release); our own files are type-checked in CI. Vite builds the bundle.
-RUN NODE_OPTIONS=--max-old-space-size=6144 node ./node_modules/vite/bin/vite.js build
+# release). Our own module is type-checked with upstream's strict settings.
+RUN printf '{"extends":"./tsconfig.json","include":["src/modules/variant-payroll","src/vite-env.d.ts"]}' > tsconfig.variant.json \
+ && node --max-old-space-size=12288 ./node_modules/typescript/bin/tsc -p tsconfig.variant.json --noEmit
+RUN node --max-old-space-size=12288 ./node_modules/vite/bin/vite.js build
 
 FROM ghcr.io/datadrivenconstruction/openconstructionerp:${OCE_VERSION}
 USER root
