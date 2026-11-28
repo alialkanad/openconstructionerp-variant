@@ -1,5 +1,5 @@
 // Variant monthly payroll - API client and types.
-import { apiGet, apiPatch, apiPost, apiPut } from '@/shared/lib/api';
+import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/shared/lib/api';
 
 const BASE = '/v1/variant-payroll';
 
@@ -144,7 +144,25 @@ export interface Assignment {
   note: string | null;
 }
 
+export interface Template {
+  id: string;
+  name: string;
+  worker_type: WorkerType;
+  trade: string | null;
+  monthly_salary: string;
+  daily_rate: string;
+  cnss_enabled: boolean;
+  sort_order: number;
+  active: boolean;
+}
+
+export type TemplateInput = Omit<Template, 'id'>;
+
 export const api = {
+  templates: (includeInactive = false) => apiGet<Template[]>(`${BASE}/templates?include_inactive=${includeInactive}`),
+  createTemplate: (body: TemplateInput) => apiPost<Template>(`${BASE}/templates`, body),
+  updateTemplate: (id: string, body: TemplateInput) => apiPut<Template>(`${BASE}/templates/${id}`, body),
+  deleteTemplate: (id: string) => apiDelete<void>(`${BASE}/templates/${id}`),
   settings: (pid: string) => apiGet<Settings>(`${BASE}/projects/${pid}/settings`),
   saveSettings: (pid: string, body: Partial<Settings>) => apiPut<Settings>(`${BASE}/projects/${pid}/settings`, body),
   userOptions: () => apiGet<UserOption[]>(`${BASE}/user-options`),

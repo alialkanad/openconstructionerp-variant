@@ -216,3 +216,23 @@ class UserOption(BaseModel):
     full_name: str
     email: str
     role: str
+
+
+# ── Worker templates ────────────────────────────────────────────────────────
+
+
+class TemplateIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    worker_type: WorkerType = "daily"
+    trade: str | None = Field(default=None, max_length=120)
+    monthly_salary: Decimal = Field(default=Decimal("0"), ge=0)
+    daily_rate: Decimal = Field(default=Decimal("0"), ge=0)
+    cnss_enabled: bool = False
+    sort_order: int = 0
+    active: bool = True
+
+
+class TemplateOut(TemplateIn):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID

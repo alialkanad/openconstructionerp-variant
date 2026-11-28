@@ -18,6 +18,7 @@ from app.modules.variant_payroll.models import (
     AttendanceSheet,
     PayrollSettings,
     Worker,
+    WorkerTemplate,
 )
 from app.modules.variant_payroll.schemas import (
     LineOut,
@@ -27,6 +28,7 @@ from app.modules.variant_payroll.schemas import (
     SheetIn,
     SheetOut,
     SheetSummary,
+    TemplateIn,
     TransferIn,
     WorkerCreate,
     WorkerMonthOut,
@@ -615,3 +617,62 @@ class PayrollService:
                     }
                 )
         return out
+
+
+# Default worker templates (pay left at 0: management sets the company's rates once).
+DEFAULT_TEMPLATES: list[tuple[str, str, str]] = [
+    ("مشرف موقع", "monthly_fixed", "مشرف"),
+    ("فورمن", "monthly_fixed", "فورمن"),
+    ("سائق", "monthly_fixed", "سائق"),
+    ("حارس", "monthly_fixed", "حارس"),
+    ("نجار مسلح - شهري", "monthly_attendance", "نجار مسلح"),
+    ("حداد مسلح - شهري", "monthly_attendance", "حداد مسلح"),
+    ("بنّاء - شهري", "monthly_attendance", "بنّاء"),
+    ("عامل عادي - يومية", "daily", "عامل"),
+    ("نجار مسلح - يومية", "daily", "نجار مسلح"),
+    ("حداد مسلح - يومية", "daily", "حداد مسلح"),
+    ("بنّاء - يومية", "daily", "بنّاء"),
+    ("لياسة - يومية", "daily", "لياسة"),
+    ("كهربائي - يومية", "daily", "كهربائي"),
+    ("سباك - يومية", "daily", "سباك"),
+    ("دهان - يومية", "daily", "دهان"),
+]
+
+
+class TemplateService:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def list(self, include_inactive: bool = False) -> list[WorkerTemplate]:
+        q = select(WorkerTemplate)
+        res = await self.session.execute(q.limit(1))
+        if res.first() is None:
+            for i, (name, wtype, trade) in enumerate(DEFAULT_TEMPLATES):
+                self.session.add(WorkerTemplate(name=name, worker_type=wtype, trade=trade, sort_order=i))
+            await self.session.flush()
+        if not include_inactive:
+            q = q.where(WorkerTemplate.active.is_(True))
+        q = q.order_by(WorkerTemplate.sort_order, WorkerTemplate.name)
+        return list((await self.session.execute(q)).scalars().all())
+
+    async def create(self, data: TemplateIn) -> WorkerTemplate:
+        t = WorkerTemplate(**data.model_dump())
+        self.session.add(t)
+        await self.session.flush()
+        return t
+
+    async def update(self, template_id: uuid.UUID, data: TemplateIn) -> WorkerTemplate:
+        t = await self.session.get(WorkerTemplate, template_id)
+        if t is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Template not found")
+        for k, v in data.model_dump().items():
+            setattr(t, k, v)
+        await self.session.flush()
+        return t
+
+    async def delete(self, template_id: uuid.UUID) -> None:
+        t = await self.session.get(WorkerTemplate, template_id)
+        if t is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "Template not found")
+        await self.session.delete(t)
+        await self.session.flush()

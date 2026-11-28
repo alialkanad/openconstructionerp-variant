@@ -16,6 +16,8 @@
     GET  /projects/{pid}/month/{yyyy-mm}          attendance and pay preview for a month
     GET  /me/pending                              days the caller still has to record / approve
     GET  /user-options                            users for the settings pickers (manage)
+    GET  /templates                               worker templates to pick from (seeded on first read)
+    POST /templates  PUT/DELETE /templates/{id}   manage templates (manage)
 """
 
 import uuid
@@ -40,13 +42,15 @@ from app.modules.variant_payroll.schemas import (
     SheetIn,
     SheetOut,
     SheetSummary,
+    TemplateIn,
+    TemplateOut,
     TransferIn,
     UserOption,
     WorkerCreate,
     WorkerOut,
     WorkerUpdate,
 )
-from app.modules.variant_payroll.service import PayrollService
+from app.modules.variant_payroll.service import PayrollService, TemplateService
 
 router = APIRouter(tags=["Variant Monthly Payroll"])
 
@@ -253,3 +257,36 @@ async def month_view(project_id: uuid.UUID, month: str, user_id: CurrentUserId, 
 async def my_pending(user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep) -> list[PendingOut]:
     rows = await PayrollService(session).pending_for(user_id, _role(payload))
     return [PendingOut(**r) for r in rows]
+
+
+# ── worker templates ────────────────────────────────────────────────────────
+
+
+@router.get("/templates", response_model=list[TemplateOut], dependencies=READ)
+async def list_templates(session: SessionDep, include_inactive: bool = False) -> list[TemplateOut]:
+    rows = await TemplateService(session).list(include_inactive)
+    out = [TemplateOut.model_validate(t) for t in rows]
+    await session.commit()  # persists the default set on first read
+    return out
+
+
+@router.post("/templates", response_model=TemplateOut, status_code=status.HTTP_201_CREATED, dependencies=MANAGE)
+async def create_template(data: TemplateIn, session: SessionDep) -> TemplateOut:
+    t = await TemplateService(session).create(data)
+    out = TemplateOut.model_validate(t)
+    await session.commit()
+    return out
+
+
+@router.put("/templates/{template_id}", response_model=TemplateOut, dependencies=MANAGE)
+async def update_template(template_id: uuid.UUID, data: TemplateIn, session: SessionDep) -> TemplateOut:
+    t = await TemplateService(session).update(template_id, data)
+    out = TemplateOut.model_validate(t)
+    await session.commit()
+    return out
+
+
+@router.delete("/templates/{template_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=MANAGE)
+async def delete_template(template_id: uuid.UUID, session: SessionDep) -> None:
+    await TemplateService(session).delete(template_id)
+    await session.commit()

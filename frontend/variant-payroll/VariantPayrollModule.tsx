@@ -19,6 +19,8 @@ import {
   type LineStatus,
   type Sheet,
   type SheetLine,
+  type Template,
+  type TemplateInput,
   type Worker,
   type WorkerInput,
   type WorkerType,
@@ -183,6 +185,47 @@ export default function VariantPayrollModule() {
         <SettingsTab projectId={projectId} />
       )}
     </div>
+  );
+}
+
+/* ── Template picker ─────────────────────────────────────────────────────── */
+
+function TemplatePicker({
+  onPick,
+  onlyDaily = false,
+}: {
+  onPick: (t: Template) => void;
+  onlyDaily?: boolean;
+}) {
+  const { data: templates = [] } = useQuery({ queryKey: ['vpay-templates'], queryFn: () => api.templates() });
+  const list = onlyDaily ? templates.filter((t) => t.worker_type === 'daily') : templates;
+  if (list.length === 0) return null;
+  return (
+    <label className="block text-sm">
+      <span className="text-content-secondary">اختر من القوالب (اختياري)</span>
+      <select
+        className="mt-1 w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
+        value=""
+        onChange={(e) => {
+          const t = list.find((x) => x.id === e.target.value);
+          if (t) onPick(t);
+        }}
+      >
+        <option value="">— قالب —</option>
+        {list.map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+            {t.worker_type === 'daily'
+              ? Number(t.daily_rate) > 0
+                ? ` · ${fmtMoney(t.daily_rate)} / يوم`
+                : ''
+              : Number(t.monthly_salary) > 0
+                ? ` · ${fmtMoney(t.monthly_salary)} / شهر`
+                : ''}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }
 
@@ -537,6 +580,13 @@ function AddDayWorker({
   return (
     <div className="space-y-2">
       <div className="font-semibold">عامل يومية جديد</div>
+      <TemplatePicker
+        onlyDaily
+        onPick={(t) => {
+          setTrade(t.trade ?? '');
+          if (Number(t.daily_rate) > 0) setRate(String(Number(t.daily_rate)));
+        }}
+      />
       <div className="grid gap-2 sm:grid-cols-4">
         <Input placeholder="الاسم" value={name} onChange={(e) => setName(e.target.value)} />
         <Input placeholder="المهنة (نجار، حداد…)" value={trade} onChange={(e) => setTrade(e.target.value)} />
@@ -688,6 +738,21 @@ function WorkersTab({
       {form && (
         <div className={`${box} space-y-2`}>
           <div className="font-semibold">{editId ? 'تعديل عامل' : 'عامل جديد'}</div>
+          {!editId && (
+            <TemplatePicker
+              onlyDaily={!isManager}
+              onPick={(t) =>
+                setForm({
+                  ...form,
+                  worker_type: t.worker_type,
+                  trade: t.trade ?? '',
+                  monthly_salary: Number(t.monthly_salary) > 0 ? String(Number(t.monthly_salary)) : form.monthly_salary,
+                  daily_rate: Number(t.daily_rate) > 0 ? String(Number(t.daily_rate)) : form.daily_rate,
+                  cnss_enabled: t.cnss_enabled,
+                })
+              }
+            />
+          )}
           <div className="grid gap-2 sm:grid-cols-3">
             <Input placeholder="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <select
@@ -1073,6 +1138,174 @@ function SettingsTab({ projectId }: { projectId: string }) {
       <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>
         حفظ الإعدادات
       </Button>
+      <TemplatesManager />
+    </div>
+  );
+}
+
+const EMPTY_TEMPLATE: TemplateInput = {
+  name: '',
+  worker_type: 'daily',
+  trade: '',
+  monthly_salary: '0',
+  daily_rate: '0',
+  cnss_enabled: false,
+  sort_order: 100,
+  active: true,
+};
+
+function TemplatesManager() {
+  const qc = useQueryClient();
+  const { data: templates = [] } = useQuery({
+    queryKey: ['vpay-templates', 'all'],
+    queryFn: () => api.templates(true),
+  });
+  const [edit, setEdit] = useState<{ id: string | null; t: TemplateInput } | null>(null);
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['vpay-templates'] });
+  };
+  const save = useMutation({
+    mutationFn: (e: { id: string | null; t: TemplateInput }) =>
+      e.id ? api.updateTemplate(e.id, e.t) : api.createTemplate(e.t),
+    onSuccess: () => {
+      refresh();
+      setEdit(null);
+      okToast('تم حفظ القالب');
+    },
+    onError: errToast,
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) => api.deleteTemplate(id),
+    onSuccess: () => {
+      refresh();
+      okToast('تم حذف القالب');
+    },
+    onError: errToast,
+  });
+  return (
+    <div className="space-y-2 border-t border-border-light pt-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <div className="font-semibold">قوالب العمال</div>
+          <div className="text-xs text-content-tertiary">
+            يختار منها المشرف عند إضافة عامل. حدّد الأجر الافتراضي لكل قالب مرة واحدة.
+          </div>
+        </div>
+        <Button size="sm" variant="secondary" onClick={() => setEdit({ id: null, t: { ...EMPTY_TEMPLATE } })}>
+          + قالب جديد
+        </Button>
+      </div>
+      {edit && (
+        <div className="grid gap-2 rounded-lg bg-surface-secondary p-3 sm:grid-cols-2">
+          <Input placeholder="اسم القالب" value={edit.t.name} onChange={(e) => setEdit({ ...edit, t: { ...edit.t, name: e.target.value } })} />
+          <Input placeholder="المهنة" value={edit.t.trade ?? ''} onChange={(e) => setEdit({ ...edit, t: { ...edit.t, trade: e.target.value } })} />
+          <select
+            className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
+            value={edit.t.worker_type}
+            onChange={(e) => setEdit({ ...edit, t: { ...edit.t, worker_type: e.target.value as WorkerType } })}
+          >
+            {(Object.keys(TYPE_LABEL) as WorkerType[]).map((k) => (
+              <option key={k} value={k}>
+                {TYPE_LABEL[k]}
+              </option>
+            ))}
+          </select>
+          {edit.t.worker_type === 'daily' ? (
+            <Input
+              placeholder="الأجر اليومي"
+              type="number"
+              value={edit.t.daily_rate}
+              onChange={(e) => setEdit({ ...edit, t: { ...edit.t, daily_rate: e.target.value || '0' } })}
+            />
+          ) : (
+            <Input
+              placeholder="الراتب الشهري"
+              type="number"
+              value={edit.t.monthly_salary}
+              onChange={(e) => setEdit({ ...edit, t: { ...edit.t, monthly_salary: e.target.value || '0' } })}
+            />
+          )}
+          <label className="text-sm">
+            <input
+              type="checkbox"
+              checked={edit.t.cnss_enabled}
+              onChange={(e) => setEdit({ ...edit, t: { ...edit.t, cnss_enabled: e.target.checked } })}
+            />{' '}
+            CNSS
+          </label>
+          <label className="text-sm">
+            <input
+              type="checkbox"
+              checked={edit.t.active}
+              onChange={(e) => setEdit({ ...edit, t: { ...edit.t, active: e.target.checked } })}
+            />{' '}
+            ظاهر في القائمة
+          </label>
+          <div className="flex gap-2 sm:col-span-2">
+            <Button variant="primary" size="sm" disabled={!edit.t.name.trim() || save.isPending} onClick={() => save.mutate(edit)}>
+              حفظ
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setEdit(null)}>
+              إلغاء
+            </Button>
+          </div>
+        </div>
+      )}
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-content-tertiary">
+            <tr>
+              <th className="p-1 text-start">القالب</th>
+              <th className="p-1 text-start">النوع</th>
+              <th className="p-1 text-start">الأجر الافتراضي</th>
+              <th className="p-1"></th>
+            </tr>
+          </thead>
+          <tbody>
+            {templates.map((t) => (
+              <tr key={t.id} className={`border-t border-border-light ${t.active ? '' : 'opacity-50'}`}>
+                <td className="p-1">{t.name}</td>
+                <td className="p-1">{TYPE_LABEL[t.worker_type]}</td>
+                <td className="p-1">
+                  {t.worker_type === 'daily'
+                    ? Number(t.daily_rate) > 0
+                      ? `${fmtMoney(t.daily_rate)} / يوم`
+                      : 'غير محدد'
+                    : Number(t.monthly_salary) > 0
+                      ? `${fmtMoney(t.monthly_salary)} / شهر`
+                      : 'غير محدد'}
+                </td>
+                <td className="p-1 whitespace-nowrap">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      setEdit({
+                        id: t.id,
+                        t: {
+                          name: t.name,
+                          worker_type: t.worker_type,
+                          trade: t.trade,
+                          monthly_salary: t.monthly_salary,
+                          daily_rate: t.daily_rate,
+                          cnss_enabled: t.cnss_enabled,
+                          sort_order: t.sort_order,
+                          active: t.active,
+                        },
+                      })
+                    }
+                  >
+                    تعديل
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => remove.mutate(t.id)}>
+                    حذف
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

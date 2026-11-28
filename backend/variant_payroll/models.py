@@ -177,3 +177,25 @@ class ReminderLog(Base):
     )
     reminder_date: Mapped[date] = mapped_column(Date, nullable=False)
     kind: Mapped[str] = mapped_column(String(20), nullable=False)
+
+
+class WorkerTemplate(Base):
+    """A ready-made worker profile to pick from (trade, pay type, default pay).
+
+    Company-wide (not per project). Seeded with a default set the first time
+    the list is read; management edits the pay figures once and the foreman
+    then picks a template instead of typing everything for each new worker.
+    """
+
+    __tablename__ = "oe_vpay_template"
+
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    worker_type: Mapped[str] = mapped_column(String(30), nullable=False, default="daily", server_default="daily")
+    trade: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    monthly_salary: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0"
+    )
+    daily_rate: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0")
+    cnss_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    sort_order: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
