@@ -150,3 +150,61 @@ def roll_up_worker(
     wm.cash_paid = money(wm.cash_paid)
     wm.absence_deduction = money(wm.absence_deduction)
     return wm
+
+
+@dataclass
+class Payslip:
+    earned: Decimal
+    bonus: Decimal
+    allowance: Decimal
+    deduction: Decimal
+    gross: Decimal
+    cnss_employee: Decimal
+    cnss_employer: Decimal
+    net_pay: Decimal
+    already_paid: Decimal
+    due: Decimal
+    carry_over: Decimal
+
+
+def payslip(
+    *,
+    earned: Decimal,
+    bonus: Decimal = Decimal("0"),
+    allowance: Decimal = Decimal("0"),
+    deduction: Decimal = Decimal("0"),
+    cash_paid: Decimal = Decimal("0"),
+    advances: Decimal = Decimal("0"),
+    cnss_enabled: bool = False,
+    cnss_employee_rate: Decimal = Decimal("0"),
+    cnss_employer_rate: Decimal = Decimal("0"),
+) -> Payslip:
+    """One worker's month: gross -> CNSS -> net -> minus cash already handed over.
+
+    * gross = earned + bonus + allowance - deduction (never below 0)
+    * CNSS (when enabled) is a percentage of gross: the employee share is
+      withheld from the worker, the employer share is an extra company cost
+    * net_pay = gross - employee CNSS  (what the worker is owed for the month)
+    * already_paid = cash handed over on the daily sheets + advances/expenses
+    * due = net_pay - already_paid; if negative, nothing is due and the excess
+      is carried to next month as an advance (carry_over)
+    """
+    gross = money(max(Decimal("0"), Decimal(earned) + Decimal(bonus) + Decimal(allowance) - Decimal(deduction)))
+    emp = money(gross * Decimal(cnss_employee_rate) / 100) if cnss_enabled else Decimal("0.00")
+    er = money(gross * Decimal(cnss_employer_rate) / 100) if cnss_enabled else Decimal("0.00")
+    net = money(gross - emp)
+    paid = money(Decimal(cash_paid) + Decimal(advances))
+    diff = net - paid
+    return Payslip(
+        earned=money(earned),
+        bonus=money(bonus),
+        allowance=money(allowance),
+        deduction=money(deduction),
+        gross=gross,
+        cnss_employee=emp,
+        cnss_employer=er,
+        net_pay=net,
+        already_paid=paid,
+        due=money(max(Decimal("0"), diff)),
+        carry_over=money(max(Decimal("0"), -diff)),
+    )

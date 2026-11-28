@@ -1,0 +1,558 @@
+// Variant monthly payroll - phase 2 tabs: advances & bonuses, and the payroll sheet.
+import { useMemo, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Badge, Button, Input } from '@/shared/ui';
+import { getErrorMessage } from '@/shared/lib/api';
+import { useToastStore } from '@/stores/useToastStore';
+import {
+  ADJ_KIND_LABEL,
+  ADVANCE_KIND_LABEL,
+  api,
+  fmtMoney,
+  isoDay,
+  PAYROLL_STATUS_LABEL,
+  TYPE_LABEL,
+  type PayLine,
+  type Payroll,
+} from './api';
+
+const box = 'rounded-xl border border-border-light bg-surface-primary p-4';
+
+function errToast(e: unknown) {
+  useToastStore.getState().addToast({ type: 'error', title: 'تعذّر الحفظ', message: getErrorMessage(e) });
+}
+function okToast(title: string) {
+  useToastStore.getState().addToast({ type: 'success', title });
+}
+
+function MonthPicker({ month, onChange }: { month: string; onChange: (m: string) => void }) {
+  return (
+    <label className="text-sm">
+      الشهر
+      <input
+        type="month"
+        value={month}
+        onChange={(e) => e.target.value && onChange(e.target.value)}
+        className="ms-2 rounded-lg border border-border-light px-2 py-1 text-sm"
+      />
+    </label>
+  );
+}
+
+/* ── Advances & adjustments ─────────────────────────────────────────────── */
+
+export function AdvancesTab({ projectId, isManager }: { projectId: string; isManager: boolean }) {
+  const qc = useQueryClient();
+  const [month, setMonth] = useState(isoDay(new Date()).slice(0, 7));
+  const { data: workers = [] } = useQuery({
+    queryKey: ['vpay-workers', projectId, false],
+    queryFn: () => api.workers(projectId, false),
+  });
+  const { data: advances = [] } = useQuery({
+    queryKey: ['vpay-advances', projectId, month],
+    queryFn: () => api.advances(projectId, month),
+  });
+  const { data: adjustments = [] } = useQuery({
+    queryKey: ['vpay-adjustments', projectId, month],
+    queryFn: () => api.adjustments(projectId, month),
+  });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['vpay-advances', projectId] });
+    qc.invalidateQueries({ queryKey: ['vpay-adjustments', projectId] });
+    qc.invalidateQueries({ queryKey: ['vpay-payroll', projectId] });
+  };
+
+  const [adv, setAdv] = useState({ worker_id: '', advance_date: isoDay(new Date()), amount: '', kind: 'advance' as 'advance' | 'expense', note: '' });
+  const addAdv = useMutation({
+    mutationFn: () => api.addAdvance(projectId, { ...adv, note: adv.note || null }),
+    onSuccess: () => {
+      refresh();
+      setAdv({ ...adv, amount: '', note: '' });
+      okToast('تم تسجيل المبلغ على حساب العامل');
+    },
+    onError: errToast,
+  });
+  const delAdv = useMutation({
+    mutationFn: (id: string) => api.deleteAdvance(projectId, id),
+    onSuccess: () => {
+      refresh();
+      okToast('تم الحذف');
+    },
+    onError: errToast,
+  });
+
+  const [adj, setAdj] = useState({ worker_id: '', kind: 'bonus' as 'bonus' | 'allowance' | 'deduction', amount: '', note: '' });
+  const addAdj = useMutation({
+    mutationFn: () => api.addAdjustment(projectId, { ...adj, month, note: adj.note || null }),
+    onSuccess: () => {
+      refresh();
+      setAdj({ ...adj, amount: '', note: '' });
+      okToast('تم الحفظ');
+    },
+    onError: errToast,
+  });
+  const delAdj = useMutation({
+    mutationFn: (id: string) => api.deleteAdjustment(projectId, id),
+    onSuccess: () => {
+      refresh();
+      okToast('تم الحذف');
+    },
+    onError: errToast,
+  });
+
+  const workerSelect = (value: string, onChange: (v: string) => void) => (
+    <select
+      className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+    >
+      <option value="">العامل…</option>
+      {workers.map((w) => (
+        <option key={w.id} value={w.id}>
+          {w.name}
+        </option>
+      ))}
+    </select>
+  );
+
+  const advTotal = advances.reduce((s, a) => s + Number(a.amount), 0);
+
+  return (
+    <div className="space-y-3">
+      <div className={box}>
+        <MonthPicker month={month} onChange={setMonth} />
+      </div>
+
+      <div className={`${box} space-y-2`}>
+        <div className="font-semibold">سلفة أو مصروف على حساب عامل</div>
+        <div className="text-xs text-content-tertiary">
+          أي مبلغ يأخذه العامل (يومي أو أسبوعي) يُسجَّل هنا ويُخصم من راتبه عند إقفال الشهر. ما يُكتب في كشف الحضور اليومي يُخصم أيضاً.
+        </div>
+        <div className="grid gap-2 sm:grid-cols-5">
+          {workerSelect(adv.worker_id, (v) => setAdv({ ...adv, worker_id: v }))}
+          <input
+            type="date"
+            value={adv.advance_date}
+            onChange={(e) => setAdv({ ...adv, advance_date: e.target.value })}
+            className="rounded-lg border border-border-light px-2 py-2 text-sm"
+          />
+          <Input placeholder="المبلغ" type="number" value={adv.amount} onChange={(e) => setAdv({ ...adv, amount: e.target.value })} />
+          <select
+            className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
+            value={adv.kind}
+            onChange={(e) => setAdv({ ...adv, kind: e.target.value as 'advance' | 'expense' })}
+          >
+            <option value="advance">سلفة</option>
+            <option value="expense">مصروف على حسابه</option>
+          </select>
+          <Input placeholder="ملاحظة" value={adv.note} onChange={(e) => setAdv({ ...adv, note: e.target.value })} />
+        </div>
+        <Button
+          variant="primary"
+          disabled={!adv.worker_id || !(Number(adv.amount) > 0) || addAdv.isPending}
+          onClick={() => addAdv.mutate()}
+        >
+          تسجيل
+        </Button>
+        {advances.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-content-tertiary">
+                <tr>
+                  <th className="p-1 text-start">التاريخ</th>
+                  <th className="p-1 text-start">العامل</th>
+                  <th className="p-1 text-start">النوع</th>
+                  <th className="p-1 text-start">المبلغ</th>
+                  <th className="p-1 text-start">ملاحظة</th>
+                  <th className="p-1"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {advances.map((a) => (
+                  <tr key={a.id} className="border-t border-border-light">
+                    <td className="p-1 whitespace-nowrap">{a.advance_date}</td>
+                    <td className="p-1">{a.worker_name}</td>
+                    <td className="p-1">{ADVANCE_KIND_LABEL[a.kind] ?? a.kind}</td>
+                    <td className="p-1">{fmtMoney(a.amount)}</td>
+                    <td className="p-1">{a.note}</td>
+                    <td className="p-1">
+                      {a.payrun_id ? (
+                        <Badge variant="success">خُصمت</Badge>
+                      ) : a.kind !== 'carry' ? (
+                        <Button size="sm" variant="ghost" onClick={() => delAdv.mutate(a.id)}>
+                          حذف
+                        </Button>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+                <tr className="border-t-2 border-border-light font-semibold">
+                  <td className="p-1" colSpan={3}>
+                    الإجمالي
+                  </td>
+                  <td className="p-1">{fmtMoney(advTotal)}</td>
+                  <td colSpan={2}></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className={`${box} space-y-2`}>
+        <div className="font-semibold">مكافآت وبدلات وخصومات الشهر</div>
+        {isManager ? (
+          <>
+            <div className="grid gap-2 sm:grid-cols-4">
+              {workerSelect(adj.worker_id, (v) => setAdj({ ...adj, worker_id: v }))}
+              <select
+                className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
+                value={adj.kind}
+                onChange={(e) => setAdj({ ...adj, kind: e.target.value as 'bonus' | 'allowance' | 'deduction' })}
+              >
+                <option value="bonus">مكافأة / إضافي</option>
+                <option value="allowance">بدل</option>
+                <option value="deduction">خصم</option>
+              </select>
+              <Input placeholder="المبلغ" type="number" value={adj.amount} onChange={(e) => setAdj({ ...adj, amount: e.target.value })} />
+              <Input placeholder="السبب" value={adj.note} onChange={(e) => setAdj({ ...adj, note: e.target.value })} />
+            </div>
+            <Button
+              variant="primary"
+              disabled={!adj.worker_id || !(Number(adj.amount) > 0) || addAdj.isPending}
+              onClick={() => addAdj.mutate()}
+            >
+              إضافة
+            </Button>
+          </>
+        ) : (
+          <div className="text-xs text-content-tertiary">المكافآت والخصومات يضيفها المهندس أو الإدارة.</div>
+        )}
+        {adjustments.length > 0 && (
+          <table className="w-full text-sm">
+            <tbody>
+              {adjustments.map((a) => (
+                <tr key={a.id} className="border-t border-border-light">
+                  <td className="p-1">{a.worker_name}</td>
+                  <td className="p-1">{ADJ_KIND_LABEL[a.kind]}</td>
+                  <td className={`p-1 ${a.kind === 'deduction' ? 'text-red-600' : 'text-green-700'}`}>
+                    {a.kind === 'deduction' ? '−' : '+'}
+                    {fmtMoney(a.amount)}
+                  </td>
+                  <td className="p-1">{a.note}</td>
+                  <td className="p-1">
+                    {isManager && (
+                      <Button size="sm" variant="ghost" onClick={() => delAdj.mutate(a.id)}>
+                        حذف
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* ── Payroll sheet ──────────────────────────────────────────────────────── */
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+
+function printHtml(title: string, body: string) {
+  const w = window.open('', '_blank');
+  if (!w) return;
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>
+body{font-family:Tahoma,Arial,sans-serif;margin:24px;color:#111}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:14px;margin:16px 0 6px}
+.muted{color:#666;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+th,td{border:1px solid #bbb;padding:5px 6px;text-align:right}
+th{background:#f2f2f2}
+.tot td{font-weight:bold;background:#fafafa}
+.sig{display:flex;justify-content:space-between;margin-top:48px;font-size:12px}
+.sig div{width:30%;border-top:1px solid #333;padding-top:6px;text-align:center}
+.page{page-break-after:always}
+@media print{button{display:none}}
+</style></head><body>${body}<script>window.onload=function(){window.print()}</script></body></html>`);
+  w.document.close();
+}
+
+function slipHtml(p: Payroll, l: PayLine): string {
+  const row = (k: string, v: string, neg = false) =>
+    `<tr><td>${esc(k)}</td><td>${neg ? '− ' : ''}${fmtMoney(v)}</td></tr>`;
+  return `<div class="page">
+<h1>Variant Architecture Studio — قسيمة راتب</h1>
+<div class="muted">${esc(p.project_name)} — شهر ${esc(p.month)} — ${esc(PAYROLL_STATUS_LABEL[p.status] ?? p.status)}</div>
+<h2>${esc(l.worker_name)} — ${esc(TYPE_LABEL[l.worker_type])}</h2>
+<table>
+<tr><th>البند</th><th>المبلغ (${esc(p.currency_code)})</th></tr>
+<tr><td>أيام الحضور / الغياب</td><td>${Number(l.days_present)} / ${l.days_absent}</td></tr>
+${row('المستحق عن الحضور', l.earned)}
+${Number(l.absence_deduction) ? `<tr><td class="muted">منه خصم الغياب</td><td class="muted">${fmtMoney(l.absence_deduction)}</td></tr>` : ''}
+${Number(l.bonus) ? row('مكافأة / إضافي', l.bonus) : ''}
+${Number(l.allowance) ? row('بدل', l.allowance) : ''}
+${Number(l.deduction) ? row('خصم', l.deduction, true) : ''}
+${row('الإجمالي', l.gross)}
+${Number(l.cnss_employee) ? row('الضمان الاجتماعي (حصة العامل)', l.cnss_employee, true) : ''}
+<tr class="tot"><td>صافي الراتب</td><td>${fmtMoney(l.net_pay)}</td></tr>
+${Number(l.cash_paid) ? row('مدفوع خلال الشهر (كشف الحضور)', l.cash_paid, true) : ''}
+${Number(l.advances) ? row('سلف ومصاريف', l.advances, true) : ''}
+<tr class="tot"><td>المتبقي للصرف</td><td>${fmtMoney(l.due)}</td></tr>
+${Number(l.carry_over) ? `<tr><td>مرحّل كسلفة للشهر القادم</td><td>${fmtMoney(l.carry_over)}</td></tr>` : ''}
+</table>
+<div class="sig"><div>توقيع العامل</div><div>المشرف</div><div>المهندس</div></div>
+</div>`;
+}
+
+function monthHtml(p: Payroll): string {
+  const rows = p.lines
+    .map(
+      (l) => `<tr><td>${esc(l.worker_name)}</td><td>${esc(TYPE_LABEL[l.worker_type])}</td><td>${Number(l.days_present)}</td><td>${l.days_absent}</td>
+<td>${fmtMoney(l.earned)}</td><td>${fmtMoney(Number(l.bonus) + Number(l.allowance) - Number(l.deduction))}</td><td>${fmtMoney(l.cnss_employee)}</td>
+<td>${fmtMoney(l.net_pay)}</td><td>${fmtMoney(Number(l.cash_paid) + Number(l.advances))}</td><td>${fmtMoney(l.due)}</td><td></td></tr>`,
+    )
+    .join('');
+  const t = p.totals;
+  return `<h1>Variant Architecture Studio — كشف رواتب شهر ${esc(p.month)}</h1>
+<div class="muted">${esc(p.project_name)} — ${esc(PAYROLL_STATUS_LABEL[p.status] ?? p.status)}${p.approved_by_name ? ' — اعتمده: ' + esc(p.approved_by_name) : ''}</div>
+<table><tr><th>العامل</th><th>النوع</th><th>حضور</th><th>غياب</th><th>المستحق</th><th>مكافآت/خصومات</th><th>CNSS</th><th>الصافي</th><th>مدفوع مسبقاً</th><th>المتبقي</th><th>التوقيع</th></tr>
+${rows}
+<tr class="tot"><td colspan="4">الإجمالي</td><td>${fmtMoney(t.earned ?? '0')}</td><td>${fmtMoney(Number(t.bonus ?? 0) + Number(t.allowance ?? 0) - Number(t.deduction ?? 0))}</td><td>${fmtMoney(t.cnss_employee ?? '0')}</td><td>${fmtMoney(t.net_pay ?? '0')}</td><td>${fmtMoney(Number(t.cash_paid ?? 0) + Number(t.advances ?? 0))}</td><td>${fmtMoney(t.due ?? '0')}</td><td></td></tr>
+</table>
+${Number(t.cnss_employer ?? 0) ? `<p class="muted">حصة الشركة في الضمان الاجتماعي: ${fmtMoney(t.cnss_employer ?? '0')}</p>` : ''}
+<div class="sig"><div>المشرف</div><div>المهندس</div><div>الإدارة</div></div>`;
+}
+
+export function PayrollTab({ projectId, isManager }: { projectId: string; isManager: boolean }) {
+  const qc = useQueryClient();
+  const [month, setMonth] = useState(isoDay(new Date()).slice(0, 7));
+  const [payDate, setPayDate] = useState(isoDay(new Date()));
+  const { data, isLoading } = useQuery({
+    queryKey: ['vpay-payroll', projectId, month],
+    queryFn: () => api.payroll(projectId, month),
+  });
+  const refresh = (p?: Payroll) => {
+    if (p) qc.setQueryData(['vpay-payroll', projectId, month], p);
+    qc.invalidateQueries({ queryKey: ['vpay-advances', projectId] });
+    qc.invalidateQueries({ queryKey: ['vpay-month', projectId] });
+  };
+  const approve = useMutation({
+    mutationFn: () => api.approvePayroll(projectId, month),
+    onSuccess: (p) => {
+      refresh(p);
+      okToast('تم اعتماد الشهر وإنشاء فواتير الرواتب');
+    },
+    onError: errToast,
+  });
+  const pay = useMutation({
+    mutationFn: (ids: string[] | null) => api.payPayroll(projectId, month, { payment_date: payDate, worker_ids: ids }),
+    onSuccess: (p) => {
+      refresh(p);
+      okToast('تم تسجيل الصرف');
+    },
+    onError: errToast,
+  });
+  const reopen = useMutation({
+    mutationFn: () => api.reopenPayroll(projectId, month),
+    onSuccess: (p) => {
+      refresh(p);
+      okToast('تمت إعادة فتح الشهر وإلغاء فواتيره');
+    },
+    onError: errToast,
+  });
+
+  const unpaid = useMemo(() => (data?.lines ?? []).filter((l) => !l.paid), [data]);
+
+  return (
+    <div className="space-y-3">
+      <div className={`${box} flex flex-wrap items-center gap-3`}>
+        <MonthPicker month={month} onChange={setMonth} />
+        {data && (
+          <Badge variant={data.status === 'paid' ? 'success' : data.status === 'approved' ? 'warning' : 'neutral'}>
+            {PAYROLL_STATUS_LABEL[data.status]}
+          </Badge>
+        )}
+        {data && data.lines.length > 0 && (
+          <Button size="sm" variant="secondary" onClick={() => printHtml(`رواتب ${month}`, monthHtml(data))}>
+            طباعة كشف الشهر
+          </Button>
+        )}
+        {data && data.lines.length > 0 && (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => printHtml(`قسائم ${month}`, data.lines.map((l) => slipHtml(data, l)).join(''))}
+          >
+            طباعة كل القسائم
+          </Button>
+        )}
+      </div>
+
+      {data && data.status === 'preview' && data.missing_sheets.length > 0 && (
+        <details className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <summary className="cursor-pointer">
+            تنبيه: {data.missing_sheets.length} يوم بدون كشف حضور — لن يُخصم فيها شيء (اضغط للعرض)
+          </summary>
+          <div className="mt-2">{data.missing_sheets.join('، ')}</div>
+        </details>
+      )}
+
+      {isLoading || !data ? (
+        <div className={box}>جارٍ التحميل…</div>
+      ) : data.lines.length === 0 ? (
+        <div className={box}>لا يوجد عمال في هذا الشهر.</div>
+      ) : (
+        <div className={`${box} overflow-x-auto`}>
+          <table className="w-full text-sm">
+            <thead className="text-content-tertiary">
+              <tr>
+                <th className="p-2 text-start">العامل</th>
+                <th className="p-2 text-start">حضور/غياب</th>
+                <th className="p-2 text-start">المستحق</th>
+                <th className="p-2 text-start">مكافآت/خصم</th>
+                <th className="p-2 text-start">CNSS</th>
+                <th className="p-2 text-start">الصافي</th>
+                <th className="p-2 text-start">مدفوع مسبقاً</th>
+                <th className="p-2 text-start">المتبقي</th>
+                <th className="p-2"></th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.lines.map((l) => {
+                const adj = Number(l.bonus) + Number(l.allowance) - Number(l.deduction);
+                return (
+                  <tr key={l.worker_id} className="border-t border-border-light">
+                    <td className="p-2">
+                      <div className="font-medium">{l.worker_name}</div>
+                      <div className="text-xs text-content-tertiary">{TYPE_LABEL[l.worker_type]}</div>
+                    </td>
+                    <td className="p-2 whitespace-nowrap">
+                      {Number(l.days_present)} / {l.days_absent}
+                    </td>
+                    <td className="p-2">{fmtMoney(l.earned)}</td>
+                    <td className={`p-2 ${adj < 0 ? 'text-red-600' : adj > 0 ? 'text-green-700' : ''}`}>
+                      {adj ? fmtMoney(adj) : '—'}
+                    </td>
+                    <td className="p-2">{Number(l.cnss_employee) ? fmtMoney(l.cnss_employee) : '—'}</td>
+                    <td className="p-2 font-semibold">{fmtMoney(l.net_pay)}</td>
+                    <td className="p-2">{fmtMoney(Number(l.cash_paid) + Number(l.advances))}</td>
+                    <td className="p-2 font-semibold">
+                      {fmtMoney(l.due)}
+                      {Number(l.carry_over) > 0 && (
+                        <div className="text-xs text-red-600">يُرحّل {fmtMoney(l.carry_over)}</div>
+                      )}
+                    </td>
+                    <td className="p-2 whitespace-nowrap">
+                      {l.paid && data.status !== 'preview' ? (
+                        <Badge variant="success">مصروف</Badge>
+                      ) : data.can_pay ? (
+                        <Button size="sm" variant="ghost" disabled={pay.isPending} onClick={() => pay.mutate([l.worker_id])}>
+                          صرف
+                        </Button>
+                      ) : null}
+                      <Button size="sm" variant="ghost" onClick={() => printHtml(`قسيمة ${l.worker_name}`, slipHtml(data, l))}>
+                        قسيمة
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+              <tr className="border-t-2 border-border-light font-semibold">
+                <td className="p-2" colSpan={2}>
+                  الإجمالي
+                </td>
+                <td className="p-2">{fmtMoney(data.totals.earned)}</td>
+                <td className="p-2">
+                  {fmtMoney(Number(data.totals.bonus) + Number(data.totals.allowance) - Number(data.totals.deduction))}
+                </td>
+                <td className="p-2">{fmtMoney(data.totals.cnss_employee)}</td>
+                <td className="p-2">{fmtMoney(data.totals.net_pay)}</td>
+                <td className="p-2">{fmtMoney(Number(data.totals.cash_paid) + Number(data.totals.advances))}</td>
+                <td className="p-2">{fmtMoney(data.totals.due)}</td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+          {Number(data.totals.cnss_employer) > 0 && (
+            <div className="mt-2 text-xs text-content-tertiary">
+              حصة الشركة في الضمان الاجتماعي: {fmtMoney(data.totals.cnss_employer)} (النسب: العامل {Number(data.cnss_employee_rate)}% — الشركة{' '}
+              {Number(data.cnss_employer_rate)}%)
+            </div>
+          )}
+        </div>
+      )}
+
+      {data && data.lines.length > 0 && (
+        <div className={`${box} space-y-2`}>
+          {data.status === 'preview' ? (
+            data.can_approve ? (
+              <>
+                <div className="text-sm">
+                  عند الاعتماد: تُنشأ فاتورة راتب لكل عامل في المشروع (تُخصم من الميزانية وتظهر في كشف حسابه)، وفاتورة للضمان الاجتماعي إن وُجد، ويُقفل حضور هذا الشهر.
+                </div>
+                <Button
+                  variant="primary"
+                  disabled={approve.isPending}
+                  onClick={() => {
+                    const warn = data.missing_sheets.length
+                      ? `\nتنبيه: يوجد ${data.missing_sheets.length} يوم بدون كشف حضور.`
+                      : '';
+                    if (window.confirm(`اعتماد رواتب شهر ${month} بصافي ${fmtMoney(data.totals.net_pay)}؟${warn}`)) approve.mutate();
+                  }}
+                >
+                  اعتماد الشهر وإنشاء الفواتير
+                </Button>
+              </>
+            ) : (
+              <div className="text-sm text-content-secondary">بانتظار اعتماد المهندس.</div>
+            )
+          ) : (
+            <>
+              <div className="text-sm text-content-secondary">
+                اعتمده {data.approved_by_name ?? ''} {data.approved_at ? `في ${data.approved_at.slice(0, 10)}` : ''}
+              </div>
+              {data.can_pay && unpaid.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-sm">
+                    تاريخ الصرف
+                    <input
+                      type="date"
+                      value={payDate}
+                      onChange={(e) => setPayDate(e.target.value)}
+                      className="ms-2 rounded-lg border border-border-light px-2 py-1 text-sm"
+                    />
+                  </label>
+                  <Button
+                    variant="primary"
+                    disabled={pay.isPending}
+                    onClick={() => {
+                      if (window.confirm(`تسجيل صرف رواتب ${unpaid.length} عامل بمبلغ ${fmtMoney(unpaid.reduce((s, l) => s + Number(l.due), 0))}؟`))
+                        pay.mutate(null);
+                    }}
+                  >
+                    صرف الكل
+                  </Button>
+                </div>
+              )}
+              {isManager && data.status === 'approved' && !data.lines.some((l) => l.paid && l.invoice_id) && (
+                <Button
+                  variant="ghost"
+                  disabled={reopen.isPending}
+                  onClick={() => {
+                    if (window.confirm('إعادة فتح الشهر ستلغي فواتير الرواتب التي أُنشئت. متابعة؟')) reopen.mutate();
+                  }}
+                >
+                  إعادة فتح الشهر
+                </Button>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

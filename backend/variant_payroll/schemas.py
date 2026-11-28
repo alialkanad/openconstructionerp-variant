@@ -26,6 +26,8 @@ class SettingsIn(BaseModel):
     day_divisor: int = Field(default=26, ge=1, le=31)
     weekend_days: str = "4"
     currency_code: str = Field(default="DJF", max_length=10)
+    cnss_employee_rate: Decimal = Field(default=Decimal("4"), ge=0, le=100)
+    cnss_employer_rate: Decimal = Field(default=Decimal("10.7"), ge=0, le=100)
 
     @field_validator("reminder_time", "morning_reminder_time")
     @classmethod
@@ -236,3 +238,102 @@ class TemplateOut(TemplateIn):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+
+
+# ── Advances & adjustments ──────────────────────────────────────────────────
+
+AdvanceKind = Literal["advance", "expense"]
+AdjustmentKind = Literal["bonus", "allowance", "deduction"]
+
+
+class AdvanceIn(BaseModel):
+    worker_id: uuid.UUID
+    advance_date: date
+    amount: Decimal = Field(gt=0)
+    kind: AdvanceKind = "advance"
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class AdvanceOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    worker_id: uuid.UUID
+    worker_name: str = ""
+    advance_date: date
+    amount: Decimal
+    kind: str
+    note: str | None
+    payrun_id: uuid.UUID | None
+    created_at: datetime
+
+
+class AdjustmentIn(BaseModel):
+    worker_id: uuid.UUID
+    month: str = Field(pattern=r"^\d{4}-\d{2}$")
+    kind: AdjustmentKind
+    amount: Decimal = Field(gt=0)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class AdjustmentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    worker_id: uuid.UUID
+    worker_name: str = ""
+    month: str
+    kind: str
+    amount: Decimal
+    note: str | None
+
+
+# ── Payroll month ───────────────────────────────────────────────────────────
+
+
+class PayLineOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    worker_id: uuid.UUID
+    worker_name: str
+    worker_type: str
+    days_present: Decimal
+    days_absent: int
+    absence_deduction: Decimal
+    earned: Decimal
+    bonus: Decimal
+    allowance: Decimal
+    deduction: Decimal
+    gross: Decimal
+    cnss_employee: Decimal
+    cnss_employer: Decimal
+    net_pay: Decimal
+    cash_paid: Decimal
+    advances: Decimal
+    due: Decimal
+    carry_over: Decimal
+    invoice_id: uuid.UUID | None = None
+    paid: bool = False
+    paid_date: date | None = None
+
+
+class PayrollOut(BaseModel):
+    project_id: uuid.UUID
+    project_name: str = ""
+    month: str
+    status: str  # preview | approved | paid
+    approved_by_name: str | None = None
+    approved_at: datetime | None = None
+    missing_sheets: list[date] = Field(default_factory=list)
+    lines: list[PayLineOut]
+    totals: dict[str, Decimal]
+    can_approve: bool = False
+    can_pay: bool = False
+    cnss_employee_rate: Decimal = Decimal("0")
+    cnss_employer_rate: Decimal = Decimal("0")
+    currency_code: str = "DJF"
+
+
+class PayIn(BaseModel):
+    payment_date: date
+    worker_ids: list[uuid.UUID] | None = None  # None = everyone still unpaid

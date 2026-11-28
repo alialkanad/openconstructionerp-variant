@@ -18,6 +18,17 @@
     GET  /user-options                            users for the settings pickers (manage)
     GET  /templates                               worker templates to pick from (seeded on first read)
     POST /templates  PUT/DELETE /templates/{id}   manage templates (manage)
+
+  Phase 2 (advances, bonuses, CNSS, closing the month):
+    GET/POST   /projects/{pid}/advances?month=     advances & expenses on a worker's account
+    DELETE     /projects/{pid}/advances/{id}
+    GET/POST   /projects/{pid}/adjustments?month=  bonus / allowance / deduction (manage)
+    DELETE     /projects/{pid}/adjustments/{id}
+    GET        /projects/{pid}/payroll/{yyyy-mm}   preview, or the closed month
+    POST       /projects/{pid}/payroll/{yyyy-mm}/approve   close: payslips + invoices (engineer)
+    POST       /projects/{pid}/payroll/{yyyy-mm}/pay       record salary payments (manage)
+    POST       /projects/{pid}/payroll/{yyyy-mm}/reopen    undo before any payment (manage)
+    GET        /projects/{pid}/payroll/{yyyy-mm}/payslip/{wid}
 """
 
 import uuid
@@ -45,11 +56,18 @@ from app.modules.variant_payroll.schemas import (
     TemplateIn,
     TemplateOut,
     TransferIn,
+    AdjustmentIn,
+    AdjustmentOut,
+    AdvanceIn,
+    AdvanceOut,
+    PayIn,
+    PayrollOut,
     UserOption,
     WorkerCreate,
     WorkerOut,
     WorkerUpdate,
 )
+from app.modules.variant_payroll.payrun import PayRunService
 from app.modules.variant_payroll.service import PayrollService, TemplateService
 
 router = APIRouter(tags=["Variant Monthly Payroll"])
@@ -290,3 +308,134 @@ async def update_template(template_id: uuid.UUID, data: TemplateIn, session: Ses
 async def delete_template(template_id: uuid.UUID, session: SessionDep) -> None:
     await TemplateService(session).delete(template_id)
     await session.commit()
+
+
+# ── phase 2: advances, adjustments, payroll month ───────────────────────────
+
+
+def _month(month: str) -> str:
+    try:
+        y, m = (int(x) for x in month.split("-"))
+        date(y, m, 1)
+    except ValueError as exc:
+        raise HTTPException(422, "month must be YYYY-MM") from exc
+    return f"{y:04d}-{m:02d}"
+
+
+@router.get("/projects/{project_id}/advances", response_model=list[AdvanceOut], dependencies=READ)
+async def list_advances(project_id: uuid.UUID, month: str, user_id: CurrentUserId, session: SessionDep) -> list[AdvanceOut]:
+    await verify_project_access(project_id, user_id, session)
+    out = []
+    for a, name in await PayRunService(session).list_advances(project_id, _month(month)):
+        item = AdvanceOut.model_validate(a)
+        item.worker_name = name
+        out.append(item)
+    return out
+
+
+@router.post("/projects/{project_id}/advances", response_model=AdvanceOut, status_code=201, dependencies=ATTEND)
+async def add_advance(project_id: uuid.UUID, data: AdvanceIn, user_id: CurrentUserId, session: SessionDep) -> AdvanceOut:
+    await verify_project_access(project_id, user_id, session)
+    a = await PayRunService(session).add_advance(project_id, data, user_id)
+    out = AdvanceOut.model_validate(a)
+    await session.commit()
+    return out
+
+
+@router.delete("/projects/{project_id}/advances/{advance_id}", status_code=204, dependencies=ATTEND)
+async def delete_advance(project_id: uuid.UUID, advance_id: uuid.UUID, user_id: CurrentUserId, session: SessionDep) -> None:
+    await verify_project_access(project_id, user_id, session)
+    await PayRunService(session).delete_advance(project_id, advance_id)
+    await session.commit()
+
+
+@router.get("/projects/{project_id}/adjustments", response_model=list[AdjustmentOut], dependencies=READ)
+async def list_adjustments(
+    project_id: uuid.UUID, month: str, user_id: CurrentUserId, session: SessionDep
+) -> list[AdjustmentOut]:
+    await verify_project_access(project_id, user_id, session)
+    out = []
+    for a, name in await PayRunService(session).list_adjustments(project_id, _month(month)):
+        item = AdjustmentOut.model_validate(a)
+        item.worker_name = name
+        out.append(item)
+    return out
+
+
+@router.post("/projects/{project_id}/adjustments", response_model=AdjustmentOut, status_code=201, dependencies=MANAGE)
+async def add_adjustment(
+    project_id: uuid.UUID, data: AdjustmentIn, user_id: CurrentUserId, session: SessionDep
+) -> AdjustmentOut:
+    await verify_project_access(project_id, user_id, session)
+    a = await PayRunService(session).add_adjustment(project_id, data, user_id)
+    out = AdjustmentOut.model_validate(a)
+    await session.commit()
+    return out
+
+
+@router.delete("/projects/{project_id}/adjustments/{adjustment_id}", status_code=204, dependencies=MANAGE)
+async def delete_adjustment(
+    project_id: uuid.UUID, adjustment_id: uuid.UUID, user_id: CurrentUserId, session: SessionDep
+) -> None:
+    await verify_project_access(project_id, user_id, session)
+    await PayRunService(session).delete_adjustment(project_id, adjustment_id)
+    await session.commit()
+
+
+@router.get("/projects/{project_id}/payroll/{month}", response_model=PayrollOut, dependencies=READ)
+async def get_payroll(
+    project_id: uuid.UUID, month: str, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> PayrollOut:
+    await verify_project_access(project_id, user_id, session)
+    return await PayRunService(session).payroll(project_id, _month(month), user_id, _role(payload))
+
+
+@router.post("/projects/{project_id}/payroll/{month}/approve", response_model=PayrollOut, dependencies=READ)
+async def approve_payroll(
+    project_id: uuid.UUID, month: str, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> PayrollOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = PayRunService(session)
+    await svc.approve(project_id, _month(month), user_id, _role(payload))
+    await session.commit()
+    return await svc.payroll(project_id, _month(month), user_id, _role(payload))
+
+
+@router.post("/projects/{project_id}/payroll/{month}/pay", response_model=PayrollOut, dependencies=MANAGE)
+async def pay_payroll(
+    project_id: uuid.UUID,
+    month: str,
+    data: PayIn,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+) -> PayrollOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = PayRunService(session)
+    await svc.pay(project_id, _month(month), data, user_id, _role(payload))
+    await session.commit()
+    return await svc.payroll(project_id, _month(month), user_id, _role(payload))
+
+
+@router.post("/projects/{project_id}/payroll/{month}/reopen", response_model=PayrollOut, dependencies=MANAGE)
+async def reopen_payroll(
+    project_id: uuid.UUID, month: str, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> PayrollOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = PayRunService(session)
+    await svc.reopen(project_id, _month(month), _role(payload))
+    await session.commit()
+    return await svc.payroll(project_id, _month(month), user_id, _role(payload))
+
+
+@router.get("/projects/{project_id}/payroll/{month}/payslip/{worker_id}", dependencies=READ)
+async def get_payslip(
+    project_id: uuid.UUID,
+    month: str,
+    worker_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+) -> dict:
+    await verify_project_access(project_id, user_id, session)
+    return await PayRunService(session).payslip(project_id, _month(month), worker_id, user_id, _role(payload))

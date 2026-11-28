@@ -70,6 +70,8 @@ class PayrollService:
             day_divisor=row.day_divisor,
             weekend_days=row.weekend_days,
             currency_code=row.currency_code,
+            cnss_employee_rate=row.cnss_employee_rate,
+            cnss_employer_rate=row.cnss_employer_rate,
         )
 
     async def save_settings(self, project_id: uuid.UUID, data: SettingsIn) -> SettingsOut:
@@ -344,6 +346,15 @@ class PayrollService:
         settings = await self.effective_settings(project_id)
         if day > date.today() + timedelta(days=1):
             raise HTTPException(422, "Cannot record attendance in the future")
+        from app.modules.variant_payroll.models import PayRun
+
+        closed = (
+            await self.session.execute(
+                select(PayRun.id).where(PayRun.project_id == project_id, PayRun.month == day.strftime("%Y-%m"))
+            )
+        ).first()
+        if closed:
+            raise HTTPException(status.HTTP_409_CONFLICT, "This month's payroll is closed; reopen it first")
         sheet = await self._sheet(project_id, day)
         if sheet is not None and sheet.status == "approved" and role not in MANAGER_ROLES:
             raise HTTPException(status.HTTP_409_CONFLICT, "This day is approved; ask the engineer to reopen it")

@@ -18,6 +18,8 @@ export interface Settings {
   day_divisor: number;
   weekend_days: string;
   currency_code: string;
+  cnss_employee_rate: string;
+  cnss_employer_rate: string;
 }
 
 export interface Worker {
@@ -158,7 +160,88 @@ export interface Template {
 
 export type TemplateInput = Omit<Template, 'id'>;
 
+export interface Advance {
+  id: string;
+  worker_id: string;
+  worker_name: string;
+  advance_date: string;
+  amount: string;
+  kind: 'advance' | 'expense' | 'carry';
+  note: string | null;
+  payrun_id: string | null;
+  created_at: string;
+}
+
+export interface Adjustment {
+  id: string;
+  worker_id: string;
+  worker_name: string;
+  month: string;
+  kind: 'bonus' | 'allowance' | 'deduction';
+  amount: string;
+  note: string | null;
+}
+
+export interface PayLine {
+  worker_id: string;
+  worker_name: string;
+  worker_type: WorkerType;
+  days_present: string;
+  days_absent: number;
+  absence_deduction: string;
+  earned: string;
+  bonus: string;
+  allowance: string;
+  deduction: string;
+  gross: string;
+  cnss_employee: string;
+  cnss_employer: string;
+  net_pay: string;
+  cash_paid: string;
+  advances: string;
+  due: string;
+  carry_over: string;
+  invoice_id: string | null;
+  paid: boolean;
+  paid_date: string | null;
+}
+
+export interface Payroll {
+  project_id: string;
+  project_name: string;
+  month: string;
+  status: 'preview' | 'approved' | 'paid';
+  approved_by_name: string | null;
+  approved_at: string | null;
+  missing_sheets: string[];
+  lines: PayLine[];
+  totals: Record<string, string>;
+  can_approve: boolean;
+  can_pay: boolean;
+  cnss_employee_rate: string;
+  cnss_employer_rate: string;
+  currency_code: string;
+}
+
 export const api = {
+  advances: (pid: string, month: string) => apiGet<Advance[]>(`${BASE}/projects/${pid}/advances?month=${month}`),
+  addAdvance: (
+    pid: string,
+    body: { worker_id: string; advance_date: string; amount: string; kind: 'advance' | 'expense'; note?: string | null },
+  ) => apiPost<Advance>(`${BASE}/projects/${pid}/advances`, body),
+  deleteAdvance: (pid: string, id: string) => apiDelete<void>(`${BASE}/projects/${pid}/advances/${id}`),
+  adjustments: (pid: string, month: string) =>
+    apiGet<Adjustment[]>(`${BASE}/projects/${pid}/adjustments?month=${month}`),
+  addAdjustment: (
+    pid: string,
+    body: { worker_id: string; month: string; kind: 'bonus' | 'allowance' | 'deduction'; amount: string; note?: string | null },
+  ) => apiPost<Adjustment>(`${BASE}/projects/${pid}/adjustments`, body),
+  deleteAdjustment: (pid: string, id: string) => apiDelete<void>(`${BASE}/projects/${pid}/adjustments/${id}`),
+  payroll: (pid: string, month: string) => apiGet<Payroll>(`${BASE}/projects/${pid}/payroll/${month}`),
+  approvePayroll: (pid: string, month: string) => apiPost<Payroll>(`${BASE}/projects/${pid}/payroll/${month}/approve`),
+  payPayroll: (pid: string, month: string, body: { payment_date: string; worker_ids?: string[] | null }) =>
+    apiPost<Payroll>(`${BASE}/projects/${pid}/payroll/${month}/pay`, body),
+  reopenPayroll: (pid: string, month: string) => apiPost<Payroll>(`${BASE}/projects/${pid}/payroll/${month}/reopen`),
   templates: (includeInactive = false) => apiGet<Template[]>(`${BASE}/templates?include_inactive=${includeInactive}`),
   createTemplate: (body: TemplateInput) => apiPost<Template>(`${BASE}/templates`, body),
   updateTemplate: (id: string, body: TemplateInput) => apiPut<Template>(`${BASE}/templates/${id}`, body),
@@ -226,3 +309,21 @@ export const SHEET_STATUS_LABEL: Record<string, string> = {
 };
 
 export const DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+export const ADVANCE_KIND_LABEL: Record<string, string> = {
+  advance: 'سلفة',
+  expense: 'مصروف على حسابه',
+  carry: 'مرحّل من الشهر السابق',
+};
+
+export const ADJ_KIND_LABEL: Record<string, string> = {
+  bonus: 'مكافأة / إضافي',
+  allowance: 'بدل',
+  deduction: 'خصم',
+};
+
+export const PAYROLL_STATUS_LABEL: Record<string, string> = {
+  preview: 'معاينة (لم يُعتمد)',
+  approved: 'معتمد - بانتظار الصرف',
+  paid: 'مصروف',
+};

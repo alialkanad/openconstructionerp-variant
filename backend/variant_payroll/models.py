@@ -66,6 +66,13 @@ class PayrollSettings(Base):
     # Comma separated Python weekday numbers that are rest days (Mon=0 .. Sun=6). Friday = 4.
     weekend_days: Mapped[str] = mapped_column(String(20), nullable=False, default="4", server_default="4")
     currency_code: Mapped[str] = mapped_column(String(10), nullable=False, default="DJF", server_default="DJF")
+    # CNSS rates in percent of gross; only applied to workers with cnss_enabled.
+    cnss_employee_rate: Mapped[Decimal] = mapped_column(
+        Numeric(6, 3), nullable=False, default=Decimal("4"), server_default="4"
+    )
+    cnss_employer_rate: Mapped[Decimal] = mapped_column(
+        Numeric(6, 3), nullable=False, default=Decimal("10.7"), server_default="10.7"
+    )
 
 
 class Worker(Base):
@@ -199,3 +206,105 @@ class WorkerTemplate(Base):
     cnss_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     sort_order: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+
+
+class Advance(Base):
+    """Cash handed to a worker outside the daily sheet: an advance (سلفة) or an
+    expense on his account. Deducted from his pay when the month is closed."""
+
+    __tablename__ = "oe_vpay_advance"
+    __table_args__ = (Index("ix_vpay_advance_project_date", "project_id", "advance_date"),)
+
+    worker_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_worker.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_projects_project.id", ondelete="CASCADE"), nullable=False
+    )
+    advance_date: Mapped[date] = mapped_column(Date, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    # advance | expense | carry  (carry = an over-draw brought forward from last month)
+    kind: Mapped[str] = mapped_column(String(20), nullable=False, default="advance", server_default="advance")
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Set when a closed month consumed it.
+    payrun_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    # For kind="carry": the closed month that created it (removed if that month is reopened).
+    source_run_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+
+
+class Adjustment(Base):
+    """A bonus, allowance or deduction for one worker in one month."""
+
+    __tablename__ = "oe_vpay_adjustment"
+    __table_args__ = (Index("ix_vpay_adjustment_project_month", "project_id", "month"),)
+
+    worker_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_worker.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_projects_project.id", ondelete="CASCADE"), nullable=False
+    )
+    month: Mapped[str] = mapped_column(String(7), nullable=False)  # YYYY-MM
+    # bonus | allowance | deduction
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class PayRun(Base):
+    """A closed (approved) payroll month for one project."""
+
+    __tablename__ = "oe_vpay_payrun"
+    __table_args__ = (UniqueConstraint("project_id", "month", name="uq_vpay_payrun_project_month"),)
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_projects_project.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    month: Mapped[str] = mapped_column(String(7), nullable=False)
+    # approved | paid
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="approved", server_default="approved")
+    approved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    cnss_invoice_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    lines: Mapped[list["PayLine"]] = relationship(
+        back_populates="run", cascade="all, delete-orphan", lazy="selectin"
+    )
+
+
+class PayLine(Base):
+    """One worker on a closed month (a frozen payslip)."""
+
+    __tablename__ = "oe_vpay_payline"
+
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_payrun.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    worker_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_worker.id", ondelete="CASCADE"), nullable=False
+    )
+    worker_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    worker_type: Mapped[str] = mapped_column(String(30), nullable=False)
+    days_present: Mapped[Decimal] = mapped_column(Numeric(6, 1), nullable=False, default=Decimal("0"))
+    days_absent: Mapped[int] = mapped_column(nullable=False, default=0)
+    absence_deduction: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    earned: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    bonus: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    allowance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    deduction: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    gross: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    cnss_employee: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    cnss_employer: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    net_pay: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    cash_paid: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    advances: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    due: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    carry_over: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    paid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    paid_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    run: Mapped[PayRun] = relationship(back_populates="lines")

@@ -25,8 +25,9 @@ import {
   type WorkerInput,
   type WorkerType,
 } from './api';
+import { AdvancesTab, PayrollTab } from './PayrollTabs';
 
-type Tab = 'attendance' | 'workers' | 'month' | 'settings';
+type Tab = 'attendance' | 'workers' | 'advances' | 'payroll' | 'settings';
 
 interface ProjectRow {
   id: string;
@@ -83,7 +84,8 @@ export default function VariantPayrollModule() {
   const tabs: { id: Tab; label: string; show: boolean }[] = [
     { id: 'attendance', label: 'الحضور اليومي', show: true },
     { id: 'workers', label: 'العمال', show: true },
-    { id: 'month', label: 'الشهر', show: true },
+    { id: 'advances', label: 'السلف والمكافآت', show: true },
+    { id: 'payroll', label: 'كشف الرواتب', show: true },
     { id: 'settings', label: 'الإعدادات', show: isManager },
   ];
 
@@ -179,8 +181,10 @@ export default function VariantPayrollModule() {
         <AttendanceTab projectId={projectId} day={day} onDay={(d) => setParam('date', d)} isManager={isManager} />
       ) : tab === 'workers' ? (
         <WorkersTab projectId={projectId} projects={projects} isManager={isManager} />
-      ) : tab === 'month' ? (
-        <MonthTab projectId={projectId} />
+      ) : tab === 'advances' ? (
+        <AdvancesTab projectId={projectId} isManager={isManager} />
+      ) : tab === 'payroll' || tab === ('month' as Tab) ? (
+        <PayrollTab projectId={projectId} isManager={isManager} />
       ) : (
         <SettingsTab projectId={projectId} />
       )}
@@ -968,93 +972,6 @@ function TransferBox({ worker, projects, onDone }: { worker: Worker; projects: P
   );
 }
 
-/* ── Month ──────────────────────────────────────────────────────────────── */
-
-function MonthTab({ projectId }: { projectId: string }) {
-  const [month, setMonth] = useState(isoDay(new Date()).slice(0, 7));
-  const { data, isLoading } = useQuery({
-    queryKey: ['vpay-month', projectId, month],
-    queryFn: () => api.month(projectId, month),
-  });
-  return (
-    <div className="space-y-3">
-      <div className={`${box} flex flex-wrap items-center gap-3`}>
-        <label className="text-sm">
-          الشهر
-          <input
-            type="month"
-            value={month}
-            onChange={(e) => e.target.value && setMonth(e.target.value)}
-            className="ms-2 rounded-lg border border-border-light px-2 py-1 text-sm"
-          />
-        </label>
-        {data && (
-          <span className="text-sm text-content-secondary">
-            أيام العمل في الشهر: {data.working_days} — قيمة اليوم = الراتب ÷ {data.day_divisor}
-          </span>
-        )}
-      </div>
-      {data && data.missing_sheets.length > 0 && (
-        <details className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          <summary className="cursor-pointer">أيام بدون كشف حضور: {data.missing_sheets.length} يوم (اضغط للعرض)</summary>
-          <div className="mt-2">{data.missing_sheets.join('، ')}</div>
-        </details>
-      )}
-      {isLoading || !data ? (
-        <div className={box}>جارٍ التحميل…</div>
-      ) : data.workers.length === 0 ? (
-        <div className={box}>لا يوجد عمال في هذا الشهر.</div>
-      ) : (
-        <div className={`${box} overflow-x-auto`}>
-          <div className="mb-2 text-xs text-content-tertiary">
-            هذه معاينة للحضور والمستحق حتى اليوم. كشف الرواتب النهائي مع السلف والمكافآت والاعتماد يأتي في المرحلة القادمة.
-          </div>
-          <table className="w-full text-sm">
-            <thead className="text-content-tertiary">
-              <tr>
-                <th className="p-2 text-start">العامل</th>
-                <th className="p-2 text-start">النوع</th>
-                <th className="p-2 text-start">أيام متوقعة</th>
-                <th className="p-2 text-start">حاضر</th>
-                <th className="p-2 text-start">غائب</th>
-                <th className="p-2 text-start">غير مسجل</th>
-                <th className="p-2 text-start">خصم الغياب</th>
-                <th className="p-2 text-start">المستحق</th>
-                <th className="p-2 text-start">المدفوع نقداً</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.workers.map((w) => (
-                <tr key={w.worker_id} className="border-t border-border-light">
-                  <td className="p-2 font-medium">
-                    {w.worker_name}
-                    {!w.full_period && <div className="text-xs text-content-tertiary">جزء من الشهر</div>}
-                  </td>
-                  <td className="p-2">{TYPE_LABEL[w.worker_type]}</td>
-                  <td className="p-2">{w.expected_days}</td>
-                  <td className="p-2">{Number(w.present_days)}</td>
-                  <td className="p-2">{w.absent_days + (w.half_days ? ` (+${w.half_days} نصف)` : '')}</td>
-                  <td className="p-2">{w.unrecorded_days || '—'}</td>
-                  <td className="p-2">{fmtMoney(w.absence_deduction)}</td>
-                  <td className="p-2 font-semibold">{fmtMoney(w.earned)}</td>
-                  <td className="p-2">{fmtMoney(w.cash_paid)}</td>
-                </tr>
-              ))}
-              <tr className="border-t-2 border-border-light font-semibold">
-                <td className="p-2" colSpan={7}>
-                  الإجمالي
-                </td>
-                <td className="p-2">{fmtMoney(data.total_earned)}</td>
-                <td className="p-2">{fmtMoney(data.total_cash_paid)}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
 /* ── Settings ───────────────────────────────────────────────────────────── */
 
 function SettingsTab({ projectId }: { projectId: string }) {
@@ -1126,6 +1043,28 @@ function SettingsTab({ projectId }: { projectId: string }) {
             className="w-full rounded-lg border border-border-light px-3 py-2 text-sm"
           />
         </label>
+        <label className="text-sm space-y-1">
+          <div>نسبة الضمان الاجتماعي على العامل %</div>
+          <input
+            type="number"
+            step="0.1"
+            min={0}
+            value={form.cnss_employee_rate}
+            onChange={(e) => setForm({ ...form, cnss_employee_rate: e.target.value })}
+            className="w-full rounded-lg border border-border-light px-3 py-2 text-sm"
+          />
+        </label>
+        <label className="text-sm space-y-1">
+          <div>نسبة الضمان الاجتماعي على الشركة %</div>
+          <input
+            type="number"
+            step="0.1"
+            min={0}
+            value={form.cnss_employer_rate}
+            onChange={(e) => setForm({ ...form, cnss_employer_rate: e.target.value })}
+            className="w-full rounded-lg border border-border-light px-3 py-2 text-sm"
+          />
+        </label>
         <label className="text-sm flex items-center gap-2 pt-6">
           <input
             type="checkbox"
@@ -1136,7 +1075,7 @@ function SettingsTab({ projectId }: { projectId: string }) {
         </label>
       </div>
       <div className="text-xs text-content-tertiary">
-        العطلة الأسبوعية: الجمعة. التوقيت: جيبوتي. المشرف والمهندس يجب أن يكونا أعضاء في المشروع حتى يريا هذه الصفحة.
+        العطلة الأسبوعية: الجمعة. التوقيت: جيبوتي. الضمان الاجتماعي يُحسب فقط للعمال المفعّل لهم CNSS — تأكد من النسب الرسمية من CNSS. المشرف والمهندس يجب أن يكونا أعضاء في المشروع حتى يريا هذه الصفحة.
       </div>
       <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>
         حفظ الإعدادات
