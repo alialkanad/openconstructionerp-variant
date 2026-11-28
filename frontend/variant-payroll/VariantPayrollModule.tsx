@@ -679,6 +679,8 @@ function WorkersTab({
   });
   const [form, setForm] = useState<WorkerInput | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
+  const { data: settings } = useQuery({ queryKey: ['vpay-settings', projectId], queryFn: () => api.settings(projectId) });
+  const divisor = settings?.day_divisor || 26;
   const [transferFor, setTransferFor] = useState<Worker | null>(null);
 
   const invalidate = () => {
@@ -809,7 +811,7 @@ function WorkersTab({
           )}
           {form.worker_type !== 'daily' && Number(form.monthly_salary || 0) > 0 && (
             <div className="text-xs text-content-tertiary">
-              قيمة اليوم = {fmtMoney(Number(form.monthly_salary) / 26)} (الراتب ÷ 26)
+              قيمة اليوم = {fmtMoney(Number(form.monthly_salary) / divisor)} (الراتب ÷ {divisor})
             </div>
           )}
           <div className="flex gap-2">
@@ -993,9 +995,10 @@ function MonthTab({ projectId }: { projectId: string }) {
         )}
       </div>
       {data && data.missing_sheets.length > 0 && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
-          أيام بدون كشف حضور: {data.missing_sheets.join('، ')}
-        </div>
+        <details className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          <summary className="cursor-pointer">أيام بدون كشف حضور: {data.missing_sheets.length} يوم (اضغط للعرض)</summary>
+          <div className="mt-2">{data.missing_sheets.join('، ')}</div>
+        </details>
       )}
       {isLoading || !data ? (
         <div className={box}>جارٍ التحميل…</div>
