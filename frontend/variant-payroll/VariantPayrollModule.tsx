@@ -197,7 +197,7 @@ const STATUS_STYLE: Record<LineStatus, string> = {
 };
 
 function shiftDay(d: string, n: number): string {
-  const [y, m, dd] = d.split('-').map(Number);
+  const [y = 1970, m = 1, dd = 1] = d.split('-').map(Number);
   const dt = new Date(y, m - 1, dd);
   dt.setDate(dt.getDate() + n);
   return isoDay(dt);
