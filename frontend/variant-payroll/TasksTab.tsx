@@ -358,12 +358,14 @@ function ClaimRow({
             <Button
               size="sm"
               variant="primary"
-              onClick={() =>
+              onClick={() => {
                 run(
                   () => api.payClaim(pid, task.id, c.id, { payment_date: pay.date, amount: pay.amount || null }),
                   `سُجّل صرف ${fmtMoney(pay.amount || left)}`,
-                )
-              }
+                );
+                setPayOpen(false);
+                setPay({ ...pay, amount: '' });
+              }}
             >
               تأكيد الصرف
             </Button>
