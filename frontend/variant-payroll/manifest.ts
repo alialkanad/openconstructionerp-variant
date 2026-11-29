@@ -1,11 +1,13 @@
 // Variant monthly payroll - frontend module manifest.
 import { lazy } from 'react';
-import { CalendarCheck, CalendarRange } from 'lucide-react';
+import { CalendarCheck, CalendarRange, Smartphone } from 'lucide-react';
 import type { ModuleManifest } from '../_types';
 import './mobile-fixes.css';
+import './phoneToolbar';
 
 const VariantPayrollModule = lazy(() => import('./VariantPayrollModule'));
 const ProjectTimeline = lazy(() => import('./ProjectTimeline'));
+const PhoneToolbarPage = lazy(() => import('./PhoneToolbarPage'));
 
 export const manifest: ModuleManifest = {
   id: 'variant-payroll',
@@ -26,6 +28,11 @@ export const manifest: ModuleManifest = {
       title: 'الجدول الزمني',
       component: ProjectTimeline,
     },
+    {
+      path: '/phone-toolbar',
+      title: 'أزرار الجوال',
+      component: PhoneToolbarPage,
+    },
   ],
   navItems: [
     {
@@ -40,11 +47,18 @@ export const manifest: ModuleManifest = {
       icon: CalendarRange,
       group: 'grp_overview',
     },
+    {
+      labelKey: 'nav.variant_phone_toolbar',
+      to: '/phone-toolbar',
+      icon: Smartphone,
+      group: 'grp_overview',
+    },
   ],
   translations: {
     ar: {
       'nav.variant_payroll': 'الرواتب الشهرية',
       'nav.variant_timeline': 'الجدول الزمني للمشاريع',
+      'nav.variant_phone_toolbar': 'أزرار الجوال العلوية',
       'variant_payroll.title': 'الرواتب الشهرية',
       'variant_payroll.desc': 'حضور العمال اليومي، الرواتب الشهرية وعمال اليومية، مع تذكير المشرف واعتماد المهندس.',
       'variant_payroll.notify.attendance_title': 'تذكير: سجّل حضور العمال - {{project}}',
@@ -56,6 +70,7 @@ export const manifest: ModuleManifest = {
     en: {
       'nav.variant_payroll': 'Monthly payroll',
       'nav.variant_timeline': 'Project timeline',
+      'nav.variant_phone_toolbar': 'Phone top-bar buttons',
       'variant_payroll.title': 'Monthly payroll',
       'variant_payroll.desc': 'Daily site attendance, monthly salaries and day labour, with foreman reminders and engineer approval.',
       'variant_payroll.notify.attendance_title': 'Reminder: record attendance - {{project}}',
