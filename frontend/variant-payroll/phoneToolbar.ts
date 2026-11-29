@@ -70,11 +70,22 @@ export function resetPhoneToolbar(): string[] {
   return keys;
 }
 
-/** True when the top bar does not fit the screen (buttons would be pushed off). */
+/** True when the top bar does not fit: a button is off the screen or covers the menu (☰) button. */
 export function toolbarOverflows(): boolean {
   const header = document.querySelector('header.oe-app-header') as HTMLElement | null;
   if (!header) return false;
-  return header.scrollWidth > header.clientWidth + 1 || document.documentElement.scrollWidth > window.innerWidth + 1;
+  const W = window.innerWidth;
+  if (document.documentElement.scrollWidth > W + 1) return true;
+  const group = header.querySelector(':scope > .flex.items-center.shrink-0');
+  const buttons = group ? [...group.querySelectorAll(':scope > *, :scope > .contents > *')] : [];
+  const rects = buttons.map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0);
+  if (rects.some((r) => r.left < -1 || r.right > W + 1)) return true;
+  const menu = [...header.querySelectorAll('button')].find((b) => b.className.includes('lg:hidden'));
+  if (menu) {
+    const m = menu.getBoundingClientRect();
+    if (m.width > 0 && rects.some((r) => r.left < m.right - 1 && r.right > m.left + 1)) return true;
+  }
+  return false;
 }
 
 applyPhoneToolbar();
