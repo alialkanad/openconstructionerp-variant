@@ -1,9 +1,10 @@
 // Variant monthly payroll - frontend module manifest.
 import { lazy } from 'react';
-import { CalendarCheck } from 'lucide-react';
+import { CalendarCheck, CalendarRange } from 'lucide-react';
 import type { ModuleManifest } from '../_types';
 
 const VariantPayrollModule = lazy(() => import('./VariantPayrollModule'));
+const ProjectTimeline = lazy(() => import('./ProjectTimeline'));
 
 export const manifest: ModuleManifest = {
   id: 'variant-payroll',
@@ -19,6 +20,11 @@ export const manifest: ModuleManifest = {
       title: 'الرواتب الشهرية',
       component: VariantPayrollModule,
     },
+    {
+      path: '/project-timeline',
+      title: 'الجدول الزمني',
+      component: ProjectTimeline,
+    },
   ],
   navItems: [
     {
@@ -27,10 +33,17 @@ export const manifest: ModuleManifest = {
       icon: CalendarCheck,
       group: 'grp_finance',
     },
+    {
+      labelKey: 'nav.variant_timeline',
+      to: '/project-timeline',
+      icon: CalendarRange,
+      group: 'grp_overview',
+    },
   ],
   translations: {
     ar: {
       'nav.variant_payroll': 'الرواتب الشهرية',
+      'nav.variant_timeline': 'الجدول الزمني للمشاريع',
       'variant_payroll.title': 'الرواتب الشهرية',
       'variant_payroll.desc': 'حضور العمال اليومي، الرواتب الشهرية وعمال اليومية، مع تذكير المشرف واعتماد المهندس.',
       'variant_payroll.notify.attendance_title': 'تذكير: سجّل حضور العمال - {{project}}',
@@ -41,6 +54,7 @@ export const manifest: ModuleManifest = {
     },
     en: {
       'nav.variant_payroll': 'Monthly payroll',
+      'nav.variant_timeline': 'Project timeline',
       'variant_payroll.title': 'Monthly payroll',
       'variant_payroll.desc': 'Daily site attendance, monthly salaries and day labour, with foreman reminders and engineer approval.',
       'variant_payroll.notify.attendance_title': 'Reminder: record attendance - {{project}}',
