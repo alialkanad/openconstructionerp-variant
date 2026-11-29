@@ -2,6 +2,7 @@
 import { lazy } from 'react';
 import { CalendarCheck, CalendarRange } from 'lucide-react';
 import type { ModuleManifest } from '../_types';
+import './mobile-fixes.css';
 
 const VariantPayrollModule = lazy(() => import('./VariantPayrollModule'));
 const ProjectTimeline = lazy(() => import('./ProjectTimeline'));

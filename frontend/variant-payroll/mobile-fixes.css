@@ -1,0 +1,60 @@
+/*
+ * Variant - phone layout fixes for pages of the base app (styles only, phones only).
+ *
+ * 1. Segmented view switchers (e.g. the 4D Schedule tabs: Table, Gantt, EVM ...)
+ *    are a single non-wrapping row ~860px wide. On a 375px phone that widened
+ *    the whole page, and Chrome zoomed the page out to fit it, so everything
+ *    looked tiny. They now scroll sideways inside their own box.
+ * 2. The Gantt activity list has a fixed width (~400px) wider than a phone,
+ *    leaving 0px for the chart: the bars only showed after dragging the
+ *    divider. On phones the list takes ~42% and the chart the rest.
+ * 3. The top bar's icon row was wider than a phone and pushed the menu button
+ *    off the screen; it now scrolls sideways instead.
+ * 4. Nothing inside the main area may widen the page beyond the screen.
+ */
+@media (max-width: 767px) {
+  main {
+    overflow-x: clip;
+  }
+
+  main .flex.items-center.gap-1.rounded-lg.border {
+    max-width: 100%;
+    min-width: 0;
+    flex-shrink: 1;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  main .flex.items-center.gap-1.rounded-lg.border::-webkit-scrollbar {
+    display: none;
+  }
+  main .flex.items-center.gap-1.rounded-lg.border > * {
+    flex-shrink: 0;
+  }
+  main .flex.flex-wrap:has(> .flex.items-center.gap-1.rounded-lg.border) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  header.oe-app-header > .flex.items-center.shrink-0 {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  header.oe-app-header > .flex.items-center.shrink-0::-webkit-scrollbar {
+    display: none;
+  }
+  header.oe-app-header > .flex.items-center.shrink-0 > * {
+    flex-shrink: 0;
+  }
+
+  /* Gantt: list | divider | chart */
+  main div.flex.overflow-hidden.rounded-xl:has(> .cursor-col-resize) > .flex.flex-col.overflow-x-auto {
+    width: 42% !important;
+    flex-shrink: 0;
+  }
+  main div.flex.overflow-hidden.rounded-xl:has(> .cursor-col-resize) > .relative.flex-1.overflow-auto {
+    min-width: 50%;
+  }
+}
