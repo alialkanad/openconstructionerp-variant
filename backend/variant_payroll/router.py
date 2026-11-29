@@ -103,7 +103,7 @@ def _role(payload: dict) -> str:
 async def _worker_with_access(svc: PayrollService, wid: uuid.UUID, user_id: str, session) -> object:
     w = await svc.get_worker(wid)
     if w.project_id is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Worker not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "العامل غير موجود")
     await verify_project_access(w.project_id, user_id, session)
     return w
 

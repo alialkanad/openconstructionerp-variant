@@ -67,7 +67,7 @@ class TaskService:
     async def _get(self, project_id: uuid.UUID, task_id: uuid.UUID) -> PieceTask:
         t = await self.session.get(PieceTask, task_id)
         if t is None or t.project_id != project_id:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Task not found")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "المهمة غير موجودة")
         return t
 
     async def _can_approve(self, project_id: uuid.UUID, user_id: str, role: str) -> bool:
@@ -75,7 +75,7 @@ class TaskService:
 
     async def _require_approver(self, project_id: uuid.UUID, user_id: str, role: str) -> None:
         if not await self._can_approve(project_id, user_id, role):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the engineer or a manager can do this")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "هذا الإجراء للمهندس أو المدير فقط")
 
     @staticmethod
     def _figures(t: PieceTask) -> dict[str, Decimal]:
@@ -182,16 +182,16 @@ class TaskService:
         if data.worker_id:
             w = await self.session.get(Worker, data.worker_id)
             if w is None:
-                raise HTTPException(422, "Worker not found")
+                raise HTTPException(422, "العامل غير موجود")
             name, phone, contact_id = w.name, w.phone, w.contact_id
             if contact_id is None:
                 contact_id = w.contact_id = await self.base._ensure_contact(w.name, w.phone, user_id)
         elif not name:
-            raise HTTPException(422, "Choose a worker or write the name of the person doing the task")
+            raise HTTPException(422, "اختر عاملاً أو اكتب اسم منفّذ المهمة")
         else:
             contact_id = await self.base._ensure_contact(name, phone, user_id)
         if data.due_date and data.start_date and data.due_date < data.start_date:
-            raise HTTPException(422, "The due date is before the start date")
+            raise HTTPException(422, "موعد الإنجاز قبل تاريخ البدء")
         seq = (
             await self.session.execute(
                 select(func.coalesce(func.max(PieceTask.seq), 0)).where(PieceTask.project_id == project_id)
@@ -242,10 +242,10 @@ class TaskService:
         if ("quantity" in fields or "unit_rate" in fields) and has_approved:
             # Approved claims are invoiced: the rate is fixed, the quantity can only grow.
             if "unit_rate" in fields and money(fields["unit_rate"]) != t.unit_rate:
-                raise HTTPException(409, "The rate cannot change after a claim was approved")
+                raise HTTPException(409, "لا يمكن تغيير السعر بعد اعتماد إنجاز على المهمة")
             done = self._figures(t)["done_qty"]
             if "quantity" in fields and qty(fields["quantity"]) < done:
-                raise HTTPException(409, "The quantity cannot be less than what is already approved")
+                raise HTTPException(409, "لا يمكن أن تكون الكمية أقل مما اعتُمد")
         new_status = fields.pop("status", None)
         for k, v in fields.items():
             if k == "quantity":
@@ -257,7 +257,7 @@ class TaskService:
         if new_status and new_status != t.status:
             if new_status == "cancelled":
                 if has_approved:
-                    raise HTTPException(409, "Work was already approved on this task: close it instead")
+                    raise HTTPException(409, "اعتُمد إنجاز على هذه المهمة، لذلك لا يمكن إلغاؤها أو حذفها. أغلقها بدلاً من ذلك")
                 for c in t.claims:
                     if c.status == "submitted":
                         c.status = "rejected"
@@ -266,7 +266,7 @@ class TaskService:
             elif new_status == "closed":
                 # Stop here: what was approved is what the job cost.
                 if any(c.status == "submitted" for c in t.claims):
-                    raise HTTPException(409, "Approve or reject the waiting claims first")
+                    raise HTTPException(409, "اعتمد أو ارفض الإنجازات المنتظرة أولاً")
                 t.status = "closed"
             elif new_status == "open":
                 t.status = self._progress_status(t)
@@ -287,7 +287,7 @@ class TaskService:
         await self._require_approver(project_id, user_id, role)
         t = await self._get(project_id, task_id)
         if any(c.status in DONE for c in t.claims):
-            raise HTTPException(409, "Work was already approved on this task: close it instead")
+            raise HTTPException(409, "اعتُمد إنجاز على هذه المهمة، لذلك لا يمكن إلغاؤها أو حذفها. أغلقها بدلاً من ذلك")
         await self.session.delete(t)
         await self.session.flush()
 
@@ -296,18 +296,18 @@ class TaskService:
     async def add_claim(self, project_id: uuid.UUID, task_id: uuid.UUID, data: ClaimIn, user_id: str) -> TaskClaim:
         t = await self._get(project_id, task_id)
         if t.status in ("closed", "cancelled", "completed"):
-            raise HTTPException(409, "This task is finished")
+            raise HTTPException(409, "هذه المهمة منتهية")
         if data.claim_date > date.today():
-            raise HTTPException(422, "The date cannot be in the future")
+            raise HTTPException(422, "لا يمكن أن يكون التاريخ في المستقبل")
         f = self._figures(t)
         left = qty(t.quantity - f["done_qty"] - f["pending_qty"])
         if left <= 0:
-            raise HTTPException(409, "All the quantity is already reported")
+            raise HTTPException(409, "الكمية كلها مسجّلة")
         q = left if data.complete else qty(data.quantity or ZERO)
         if q <= 0:
-            raise HTTPException(422, "Write the quantity done")
+            raise HTTPException(422, "اكتب الكمية المنجزة")
         if q > left:
-            raise HTTPException(422, f"Only {left} {t.unit} are left on this task")
+            raise HTTPException(422, f"المتبقي على هذه المهمة {left.normalize():f} {t.unit} فقط")
         seq = max((c.seq for c in t.claims), default=0) + 1
         c = TaskClaim(
             task_id=t.id,
@@ -345,13 +345,13 @@ class TaskService:
         t = await self._get(project_id, task_id)
         c = next((c for c in t.claims if c.id == claim_id), None)
         if c is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Claim not found")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "الإنجاز غير موجود")
         return t, c
 
     async def delete_claim(self, project_id: uuid.UUID, task_id: uuid.UUID, claim_id: uuid.UUID) -> None:
         t, c = await self._claim(project_id, task_id, claim_id)
         if c.status not in ("submitted", "rejected"):
-            raise HTTPException(409, "An approved claim cannot be deleted")
+            raise HTTPException(409, "لا يمكن حذف إنجاز معتمد")
         t.claims.remove(c)
         await self.session.flush()
         if t.status in ("open", "in_progress"):
@@ -366,7 +366,7 @@ class TaskService:
         await self._require_approver(project_id, user_id, role)
         t, c = await self._claim(project_id, task_id, claim_id)
         if c.status != "submitted":
-            raise HTTPException(409, "This claim was already decided")
+            raise HTTPException(409, "تم اتخاذ قرار في هذا الإنجاز مسبقاً")
         settings = await self.base.get_settings(project_id)
         pname = await self.base._project_name(project_id)
         if not data.approve:
@@ -446,16 +446,16 @@ class TaskService:
         from app.modules.finance.service import FinanceService
 
         if role not in MANAGER_ROLES:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a manager can record payments")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "تسجيل الصرف للمدير فقط")
         t, c = await self._claim(project_id, task_id, claim_id)
         if c.status != "approved" or c.invoice_id is None:
-            raise HTTPException(409, "Only an approved, unpaid claim can be paid")
+            raise HTTPException(409, "يُصرف فقط الإنجاز المعتمد غير المصروف")
         if data.payment_date > date.today():
-            raise HTTPException(422, "The payment date cannot be in the future")
+            raise HTTPException(422, "لا يمكن أن يكون تاريخ الصرف في المستقبل")
         left = money(c.amount - c.paid_amount)
         amount = money(data.amount) if data.amount is not None else left
         if amount > left:
-            raise HTTPException(422, f"Only {left} is left to pay on this claim")
+            raise HTTPException(422, f"المتبقي للصرف على هذا الإنجاز {left:,.2f} فقط")
         settings = await self.base.get_settings(project_id)
         fin = FinanceService(self.session)
         await fin.create_payment(
@@ -486,7 +486,7 @@ class TaskService:
         q = (
             select(Position, BOQ.name)
             .join(BOQ, BOQ.id == Position.boq_id)
-            .where(BOQ.project_id == project_id, Position.unit != "")
+            .where(BOQ.project_id == project_id, Position.unit.notin_(["", "section"]))
             .order_by(BOQ.name, Position.ordinal)
             .limit(limit)
         )

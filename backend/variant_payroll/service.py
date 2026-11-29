@@ -92,7 +92,7 @@ class PayrollService:
     async def get_worker(self, worker_id: uuid.UUID) -> Worker:
         w = await self.session.get(Worker, worker_id)
         if w is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Worker not found")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "العامل غير موجود")
         return w
 
     async def list_workers(self, project_id: uuid.UUID, include_inactive: bool = False) -> list[Worker]:
@@ -125,7 +125,7 @@ class PayrollService:
     ) -> Worker:
         if role not in MANAGER_ROLES and data.worker_type != "daily":
             # The foreman may add day labour on the spot; monthly staff and salaries are set by management.
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a manager can add monthly workers")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "إضافة عمال شهريين للمدير فقط")
         contact_id = data.contact_id or await self._ensure_contact(data.name, data.phone, user_id)
         start = data.start_date or date.today()
         w = Worker(
@@ -154,7 +154,7 @@ class PayrollService:
         money_fields = {"monthly_salary", "worker_type", "cnss_enabled", "active", "end_date"}
         if role not in MANAGER_ROLES and money_fields & set(patch):
             if not (set(patch) <= {"daily_rate", "phone", "trade", "notes", "name"} and worker.worker_type == "daily"):
-                raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a manager can change pay terms")
+                raise HTTPException(status.HTTP_403_FORBIDDEN, "تعديل الراتب للمدير فقط")
         for k, v in patch.items():
             setattr(worker, k, v)
         if patch.get("active") is False and worker.end_date is None:
@@ -182,7 +182,7 @@ class PayrollService:
 
     async def transfer(self, worker: Worker, data: TransferIn) -> Worker:
         if worker.project_id == data.to_project_id:
-            raise HTTPException(status.HTTP_409_CONFLICT, "Worker is already on that project")
+            raise HTTPException(status.HTTP_409_CONFLICT, "العامل موجود في هذا المشروع أصلاً")
         res = await self.session.execute(
             select(Assignment).where(Assignment.worker_id == worker.id, Assignment.to_date.is_(None))
         )
@@ -345,7 +345,7 @@ class PayrollService:
     ) -> AttendanceSheet:
         settings = await self.effective_settings(project_id)
         if day > date.today() + timedelta(days=1):
-            raise HTTPException(422, "Cannot record attendance in the future")
+            raise HTTPException(422, "لا يمكن تسجيل حضور لتاريخ في المستقبل")
         from app.modules.variant_payroll.models import PayRun
 
         closed = (
@@ -354,14 +354,14 @@ class PayrollService:
             )
         ).first()
         if closed:
-            raise HTTPException(status.HTTP_409_CONFLICT, "This month's payroll is closed; reopen it first")
+            raise HTTPException(status.HTTP_409_CONFLICT, "رواتب هذا الشهر مقفلة، أعد فتحها أولاً")
         sheet = await self._sheet(project_id, day)
         if sheet is not None and sheet.status == "approved" and role not in MANAGER_ROLES:
-            raise HTTPException(status.HTTP_409_CONFLICT, "This day is approved; ask the engineer to reopen it")
+            raise HTTPException(status.HTTP_409_CONFLICT, "كشف هذا اليوم معتمد، اطلب من المهندس إعادة فتحه")
         allowed = {w.id for w, _ in await self.workers_on(project_id, day, day)}
         bad = [ln.worker_id for ln in data.lines if ln.worker_id not in allowed]
         if bad:
-            raise HTTPException(422, "Some workers are not on this project that day")
+            raise HTTPException(422, "بعض العمال لم يكونوا على هذا المشروع في ذلك اليوم")
         if sheet is None:
             sheet = AttendanceSheet(project_id=project_id, work_date=day, status="draft", lines=[])
             self.session.add(sheet)
@@ -428,10 +428,10 @@ class PayrollService:
     ) -> AttendanceSheet:
         settings = await self.effective_settings(project_id)
         if not self._can_approve(settings, user_id, role):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the engineer can approve or reopen")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "الاعتماد وإعادة الفتح للمهندس فقط")
         sheet = await self._sheet(project_id, day)
         if sheet is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "No sheet for this day")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "لا يوجد كشف لهذا اليوم")
         if new_status == "approved":
             sheet.status = "approved"
             sheet.approved_by = user_id
@@ -675,7 +675,7 @@ class TemplateService:
     async def update(self, template_id: uuid.UUID, data: TemplateIn) -> WorkerTemplate:
         t = await self.session.get(WorkerTemplate, template_id)
         if t is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Template not found")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "القالب غير موجود")
         for k, v in data.model_dump().items():
             setattr(t, k, v)
         await self.session.flush()
@@ -684,6 +684,6 @@ class TemplateService:
     async def delete(self, template_id: uuid.UUID) -> None:
         t = await self.session.get(WorkerTemplate, template_id)
         if t is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Template not found")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "القالب غير موجود")
         await self.session.delete(t)
         await self.session.flush()

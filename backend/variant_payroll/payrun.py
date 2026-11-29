@@ -114,7 +114,7 @@ class PayRunService:
             apply_month = month
         allowed = {w.id for w, _ in await self.base.workers_on(project_id, data.advance_date, data.advance_date)}
         if data.worker_id not in allowed:
-            raise HTTPException(422, "The worker is not on this project on that date")
+            raise HTTPException(422, "العامل لم يكن على هذا المشروع في ذلك التاريخ")
         a = Advance(
             worker_id=data.worker_id,
             project_id=project_id,
@@ -132,9 +132,9 @@ class PayRunService:
     async def delete_advance(self, project_id: uuid.UUID, advance_id: uuid.UUID) -> None:
         a = await self.session.get(Advance, advance_id)
         if a is None or a.project_id != project_id:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Advance not found")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "السلفة غير موجودة")
         if a.payrun_id is not None or a.kind == "carry":
-            raise HTTPException(status.HTTP_409_CONFLICT, "Already settled in a closed month")
+            raise HTTPException(status.HTTP_409_CONFLICT, "خُصم في شهر مقفل")
         await self.session.delete(a)
         await self.session.flush()
 
@@ -152,7 +152,7 @@ class PayRunService:
 
     async def add_adjustment(self, project_id: uuid.UUID, data: AdjustmentIn, user_id: str) -> Adjustment:
         if await self._closed(project_id, data.month):
-            raise HTTPException(status.HTTP_409_CONFLICT, "This month's payroll is closed")
+            raise HTTPException(status.HTTP_409_CONFLICT, "رواتب هذا الشهر مقفلة")
         a = Adjustment(
             worker_id=data.worker_id,
             project_id=project_id,
@@ -169,9 +169,9 @@ class PayRunService:
     async def delete_adjustment(self, project_id: uuid.UUID, adjustment_id: uuid.UUID) -> None:
         a = await self.session.get(Adjustment, adjustment_id)
         if a is None or a.project_id != project_id:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Adjustment not found")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "البند غير موجود")
         if await self._closed(project_id, a.month):
-            raise HTTPException(status.HTTP_409_CONFLICT, "This month's payroll is closed")
+            raise HTTPException(status.HTTP_409_CONFLICT, "رواتب هذا الشهر مقفلة")
         await self.session.delete(a)
         await self.session.flush()
 
@@ -333,16 +333,16 @@ class PayRunService:
 
         settings = await self.base.get_settings(project_id)
         if not self.base._can_approve(settings, user_id, role):
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the engineer can approve the payroll")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "اعتماد الرواتب للمهندس فقط")
         if await self._closed(project_id, month):
-            raise HTTPException(status.HTTP_409_CONFLICT, "This month is already approved")
+            raise HTTPException(status.HTTP_409_CONFLICT, "هذا الشهر معتمد مسبقاً")
         start, end = _month_bounds(month)
         if start > date.today():
-            raise HTTPException(422, "Cannot close a month that has not started")
+            raise HTTPException(422, "لا يمكن اعتماد شهر لم يبدأ بعد")
         lines, _missing = await self._preview_lines(project_id, month)
         lines = await self._fill_paid_parts(project_id, month, lines)
         if not lines:
-            raise HTTPException(422, "No workers in this month")
+            raise HTTPException(422, "لا يوجد عمال في هذا الشهر")
         run = PayRun(project_id=project_id, month=month, status="approved", approved_by=user_id,
                      approved_at=datetime.now(UTC), lines=[])
         self.session.add(run)
@@ -489,12 +489,12 @@ class PayRunService:
         from app.modules.finance.service import FinanceService
 
         if role not in MANAGER_ROLES:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a manager can record salary payments")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "تسجيل صرف الرواتب للمدير فقط")
         run = await self._closed(project_id, month)
         if run is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Approve the month first")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "اعتمد الشهر أولاً")
         if data.payment_date > date.today():
-            raise HTTPException(422, "The payment date cannot be in the future")
+            raise HTTPException(422, "لا يمكن أن يكون تاريخ الصرف في المستقبل")
         settings = await self.base.get_settings(project_id)
         fin = FinanceService(self.session)
         _, end = _month_bounds(month)
@@ -539,12 +539,12 @@ class PayRunService:
         from app.modules.finance.service import FinanceService
 
         if role not in MANAGER_ROLES:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a manager can reopen a month")
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "إعادة فتح الشهر للمدير فقط")
         run = await self._closed(project_id, month)
         if run is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Month is not closed")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "الشهر غير مقفل")
         if any(ln.paid and ln.invoice_id is not None for ln in run.lines):
-            raise HTTPException(status.HTTP_409_CONFLICT, "Salaries were already paid; this month can no longer be reopened")
+            raise HTTPException(status.HTTP_409_CONFLICT, "صُرفت الرواتب، فلا يمكن إعادة فتح هذا الشهر")
         fin = FinanceService(self.session)
         for inv_id in [ln.invoice_id for ln in run.lines if ln.invoice_id] + (
             [run.cnss_invoice_id] if run.cnss_invoice_id else []
@@ -566,7 +566,7 @@ class PayRunService:
         data = await self.payroll(project_id, month, user_id, role)
         line = next((ln for ln in data.lines if ln.worker_id == worker_id), None)
         if line is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "Worker not in this month")
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "العامل غير موجود في هذا الشهر")
         adv = [
             {"date": a.advance_date, "amount": a.amount, "kind": a.kind, "note": a.note}
             for a, _ in await self.list_advances(project_id, month)
