@@ -8,7 +8,7 @@ const box = 'rounded-xl border border-border-light bg-surface-primary p-4';
 const field = 'rounded-lg border border-border-light bg-surface-primary px-2 py-1 text-sm';
 
 function shiftMonth(ym: string, n: number): string {
-  const [y, m] = ym.split('-').map(Number);
+  const [y = 2026, m = 1] = ym.split('-').map(Number);
   const d = new Date(y, m - 1 + n, 1);
   return isoDay(d).slice(0, 7);
 }
