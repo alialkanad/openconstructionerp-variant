@@ -414,6 +414,18 @@ export type LaborOverviewRow = Pick<
   'project_id' | 'project_name' | 'totals' | 'budget' | 'labor_budget' | 'share_of_budget' | 'share_of_labor_budget'
 >;
 
+const TEXT_KEYS = new Set(['month', 'status', 'name', 'type', 'worker_id', 'project_id', 'project_name', 'from', 'to']);
+
+/** The server sends money as text ("1500.00"); turn report figures into numbers for arithmetic. */
+function numify(v: unknown, key = ''): unknown {
+  if (Array.isArray(v)) return v.map((x) => numify(x));
+  if (v && typeof v === 'object') {
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, numify(x, k)]));
+  }
+  if (typeof v === 'string' && !TEXT_KEYS.has(key) && /^-?\d+(\.\d+)?$/.test(v)) return Number(v);
+  return v;
+}
+
 /** Opens WhatsApp with a ready message; the phone is turned into international form for Djibouti (+253). */
 export function whatsappLink(phone: string | null | undefined, text: string): string {
   let digits = (phone ?? '').replace(/[^0-9]/g, '');
@@ -448,9 +460,9 @@ export const api = {
   deleteLoan: (pid: string, id: string) => apiDelete<void>(`${BASE}/projects/${pid}/loans/${id}`),
   leave: (pid: string) => apiGet<LeaveRow[]>(`${BASE}/projects/${pid}/leave`),
   laborCost: (pid: string, start: string, end: string) =>
-    apiGet<LaborReport>(`${BASE}/projects/${pid}/labor-cost?start=${start}&end=${end}`),
+    apiGet<unknown>(`${BASE}/projects/${pid}/labor-cost?start=${start}&end=${end}`).then((r) => numify(r) as LaborReport),
   laborOverview: (start: string, end: string) =>
-    apiGet<LaborOverviewRow[]>(`${BASE}/labor-cost/overview?start=${start}&end=${end}`),
+    apiGet<unknown>(`${BASE}/labor-cost/overview?start=${start}&end=${end}`).then((r) => numify(r) as LaborOverviewRow[]),
   tasks: (pid: string) => apiGet<TaskList>(`${BASE}/projects/${pid}/tasks`),
   createTask: (pid: string, body: TaskInput) => apiPost<Task>(`${BASE}/projects/${pid}/tasks`, body),
   updateTask: (pid: string, tid: string, body: Partial<TaskInput> & { status?: 'open' | 'closed' | 'cancelled' }) =>
