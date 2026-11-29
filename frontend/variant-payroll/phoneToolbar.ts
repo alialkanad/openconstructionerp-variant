@@ -7,6 +7,7 @@
 export interface ToolbarItem {
   key: string;
   label: string;
+  labelEn: string;
   selector: string;
   defaultHidden: boolean;
 }
@@ -14,15 +15,15 @@ export interface ToolbarItem {
 const G = 'header.oe-app-header > .flex.items-center.shrink-0';
 
 export const TOOLBAR_ITEMS: ToolbarItem[] = [
-  { key: 'learn', label: 'تعلّم هذه الخطوة (رقم الخطوة)', selector: `${G} > .contents > .relative.z-30`, defaultHidden: true },
-  { key: 'journey', label: 'مسار المشروع', selector: `${G} > button.px-2\\.5`, defaultHidden: false },
-  { key: 'search', label: 'البحث', selector: `${G} > button.sm\\:hidden`, defaultHidden: false },
-  { key: 'ai', label: 'اسأل الذكاء الاصطناعي', selector: `${G} > button.px-2`, defaultHidden: false },
-  { key: 'services', label: 'الخدمات الخلفية', selector: `${G} > button.px-1\\.5`, defaultHidden: true },
-  { key: 'notifications', label: 'الإشعارات', selector: `${G} > div.relative:has(svg.lucide-bell)`, defaultHidden: false },
-  { key: 'news', label: 'ما الجديد', selector: `${G} > button.relative.h-8.w-8`, defaultHidden: true },
-  { key: 'language', label: 'اللغة', selector: `${G} > div.relative:has(button[aria-label^="Language"])`, defaultHidden: false },
-  { key: 'account', label: 'الحساب', selector: `${G} > div.relative:last-child`, defaultHidden: false },
+  { key: 'learn', label: 'تعلّم هذه الخطوة (رقم الخطوة)', labelEn: 'Learn this step (step number)', selector: `${G} > .contents > .relative.z-30`, defaultHidden: true },
+  { key: 'journey', label: 'مسار المشروع', labelEn: 'Project journey', selector: `${G} > button.px-2\\.5`, defaultHidden: false },
+  { key: 'search', label: 'البحث', labelEn: 'Search', selector: `${G} > button.sm\\:hidden`, defaultHidden: false },
+  { key: 'ai', label: 'اسأل الذكاء الاصطناعي', labelEn: 'Ask AI', selector: `${G} > button.px-2`, defaultHidden: false },
+  { key: 'services', label: 'الخدمات الخلفية', labelEn: 'Background services', selector: `${G} > button.px-1\\.5`, defaultHidden: true },
+  { key: 'notifications', label: 'الإشعارات', labelEn: 'Notifications', selector: `${G} > div.relative:has(svg.lucide-bell)`, defaultHidden: false },
+  { key: 'news', label: 'ما الجديد', labelEn: 'What\'s new', selector: `${G} > button.relative.h-8.w-8`, defaultHidden: true },
+  { key: 'language', label: 'اللغة', labelEn: 'Language', selector: `${G} > div.relative:has(button[aria-label^="Language"])`, defaultHidden: false },
+  { key: 'account', label: 'الحساب', labelEn: 'Account', selector: `${G} > div.relative:last-child`, defaultHidden: false },
 ];
 
 const STORE = 'v-phone-toolbar-hidden';

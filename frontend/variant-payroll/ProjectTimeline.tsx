@@ -12,6 +12,8 @@ import { fetchProjectList } from '@/shared/lib/projectList';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useToastStore } from '@/stores/useToastStore';
+import { useTranslation } from 'react-i18next';
+import { dirOf, isAr, tr } from './i18n';
 
 interface ProjectRow {
   id: string;
@@ -51,10 +53,12 @@ const DAY = 86400000;
 const toDate = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00`);
 const iso = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const EN_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const monthsOf = () => (isAr() ? AR_MONTHS : EN_MONTHS);
 function fmt(s: string | null | undefined, withYear = true): string {
   if (!s) return '—';
   const d = toDate(s);
-  return `${d.getDate()} ${AR_MONTHS[d.getMonth()]}${withYear ? ` ${d.getFullYear()}` : ''}`;
+  return `${d.getDate()} ${monthsOf()[d.getMonth()]}${withYear ? ` ${d.getFullYear()}` : ''}`;
 }
 const days = (a: Date, b: Date) => Math.round((b.getTime() - a.getTime()) / DAY);
 
@@ -68,18 +72,18 @@ function stateOf(a: Activity, today: string): State {
   return 'upcoming';
 }
 
-const STATE: Record<State, { label: string; badge: 'success' | 'error' | 'blue' | 'warning' | 'neutral'; bar: string }> = {
-  done: { label: 'منجز', badge: 'success', bar: 'bg-green-500' },
-  late: { label: 'متأخر', badge: 'error', bar: 'bg-red-500' },
-  running: { label: 'جارٍ الآن', badge: 'blue', bar: 'bg-oe-blue' },
-  should_start: { label: 'كان يجب أن يبدأ', badge: 'warning', bar: 'bg-amber-500' },
-  upcoming: { label: 'قادم', badge: 'neutral', bar: 'bg-gray-400' },
+const STATE: Record<State, { label: [string, string]; badge: 'success' | 'error' | 'blue' | 'warning' | 'neutral'; bar: string }> = {
+  done: { label: ['منجز', 'Done'], badge: 'success', bar: 'bg-green-500' },
+  late: { label: ['متأخر', 'Late'], badge: 'error', bar: 'bg-red-500' },
+  running: { label: ['جارٍ الآن', 'In progress'], badge: 'blue', bar: 'bg-oe-blue' },
+  should_start: { label: ['كان يجب أن يبدأ', 'Should have started'], badge: 'warning', bar: 'bg-amber-500' },
+  upcoming: { label: ['قادم', 'Upcoming'], badge: 'neutral', bar: 'bg-gray-400' },
 };
 
 type Filter = 'now' | 'late' | 'next' | 'done' | 'all';
 
 function toastErr(e: unknown) {
-  useToastStore.getState().addToast({ type: 'error', title: 'تعذّر الحفظ', message: getErrorMessage(e) });
+  useToastStore.getState().addToast({ type: 'error', title: tr('تعذّر الحفظ', 'Could not save'), message: getErrorMessage(e) });
 }
 
 function ActivityCard({
@@ -99,6 +103,7 @@ function ActivityCard({
   onToggle: () => void;
   onSaved: () => void;
 }) {
+  useTranslation();
   const st = stateOf(a, today);
   const p = Math.round((Number(a.progress_pct) || 0) * 10) / 10;
   const [val, setVal] = useState(p);
@@ -106,7 +111,7 @@ function ActivityCard({
   const save = useMutation({
     mutationFn: (v: number) => apiPatch<Activity>(`${S}/activities/${a.id}/progress/`, { progress_pct: v }),
     onSuccess: () => {
-      useToastStore.getState().addToast({ type: 'success', title: 'تم تحديث نسبة الإنجاز' });
+      useToastStore.getState().addToast({ type: 'success', title: tr('تم تحديث نسبة الإنجاز', 'Progress updated') });
       onSaved();
     },
     onError: toastErr,
@@ -135,10 +140,10 @@ function ActivityCard({
             </div>
             <div className="mt-0.5 text-xs text-content-secondary">
               {milestone ? fmt(a.start_date) : `${fmt(a.start_date, false)} ← ${fmt(a.end_date)}`}
-              {!milestone && a.duration_days ? ` · ${a.duration_days} يوم عمل` : ''}
+              {!milestone && a.duration_days ? ` · ${a.duration_days} ${tr('يوم عمل', 'working days')}` : ''}
             </div>
           </div>
-          <Badge variant={STATE[st].badge}>{STATE[st].label}</Badge>
+          <Badge variant={STATE[st].badge}>{tr(...STATE[st].label)}</Badge>
         </div>
 
         {!milestone && (
@@ -150,24 +155,24 @@ function ActivityCard({
           </div>
         )}
 
-        <div className="relative mt-2 h-1.5 rounded bg-surface-secondary" title="موقع النشاط في مدة المشروع">
+        <div className="relative mt-2 h-1.5 rounded bg-surface-secondary" title={tr('موقع النشاط في مدة المشروع', 'Where this activity sits in the project')}>
           <div className={`absolute h-1.5 rounded ${STATE[st].bar} opacity-60`} style={{ insetInlineStart: `${left}%`, width: `${width}%` }} />
           <div className="absolute -top-1 h-3.5 w-0.5 bg-red-600" style={{ insetInlineStart: `${todayPos}%` }} />
         </div>
 
         <div className="mt-1 text-xs text-content-tertiary">
-          {st === 'late' && `انتهى موعده قبل ${Math.abs(endIn)} يوم`}
-          {st === 'running' && (endIn >= 0 ? `باقي ${endIn} يوم على موعد الانتهاء` : '')}
-          {st === 'should_start' && `موعد البدء كان قبل ${Math.abs(startIn)} يوم`}
-          {st === 'upcoming' && `يبدأ بعد ${startIn} يوم`}
-          {st === 'done' && 'اكتمل'}
+          {st === 'late' && tr(`انتهى موعده قبل ${Math.abs(endIn)} يوم`, `Was due ${Math.abs(endIn)} days ago`)}
+          {st === 'running' && (endIn >= 0 ? tr(`باقي ${endIn} يوم على موعد الانتهاء`, `${endIn} days left to finish`) : '')}
+          {st === 'should_start' && tr(`موعد البدء كان قبل ${Math.abs(startIn)} يوم`, `Was due to start ${Math.abs(startIn)} days ago`)}
+          {st === 'upcoming' && tr(`يبدأ بعد ${startIn} يوم`, `Starts in ${startIn} days`)}
+          {st === 'done' && tr('اكتمل', 'Complete')}
           {who ? ` · ${who}` : ''}
         </div>
       </button>
 
       {open && canEdit && !milestone && (
         <div className="mt-3 space-y-2 border-t border-border-light pt-3">
-          <div className="text-sm font-medium">تحديث نسبة الإنجاز: {val}%</div>
+          <div className="text-sm font-medium">{tr('تحديث نسبة الإنجاز', 'Update progress')}: {val}%</div>
           <input
             type="range"
             min={0}
@@ -190,14 +195,14 @@ function ActivityCard({
             ))}
           </div>
           <Button variant="primary" disabled={val === p || save.isPending} onClick={() => save.mutate(val)}>
-            حفظ النسبة
+            {tr('حفظ النسبة', 'Save progress')}
           </Button>
         </div>
       )}
       {open && canEdit && milestone && st !== 'done' && (
         <div className="mt-3 border-t border-border-light pt-3">
           <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate(100)}>
-            تم الوصول لهذا الحدث
+            {tr('تم الوصول لهذا الحدث', 'Milestone reached')}
           </Button>
         </div>
       )}
@@ -206,6 +211,7 @@ function ActivityCard({
 }
 
 export default function ProjectTimeline() {
+  useTranslation();
   const [params, setParams] = useSearchParams();
   const qc = useQueryClient();
   const activeId = useProjectContextStore((s) => s.activeProjectId);
@@ -302,17 +308,20 @@ export default function ProjectTimeline() {
   const refresh = () => qc.invalidateQueries({ queryKey: ['vtl-gantt', scheduleId] });
 
   const FILTERS: [Filter, string, number | null][] = [
-    ['now', 'الآن', count('running') + count('should_start') + count('late')],
-    ['late', 'متأخر', count('late') + count('should_start')],
-    ['next', 'خلال 30 يوم', leaves.filter((a) => stateOf(a, today) === 'upcoming' && a.start_date.slice(0, 10) <= in30).length],
-    ['done', 'منجز', count('done')],
-    ['all', 'الكل', null],
+    ['now', tr('الآن', 'Now'), count('running') + count('should_start') + count('late')],
+    ['late', tr('متأخر', 'Late'), count('late') + count('should_start')],
+    ['next', tr('خلال 30 يوم', 'Next 30 days'), leaves.filter((a) => stateOf(a, today) === 'upcoming' && a.start_date.slice(0, 10) <= in30).length],
+    ['done', tr('منجز', 'Done'), count('done')],
+    ['all', tr('الكل', 'All'), null],
   ];
 
   return (
-    <div className="mx-auto max-w-3xl space-y-3 p-3 sm:p-6" dir="rtl">
+    <div className="mx-auto max-w-3xl space-y-3 p-3 sm:p-6" dir={dirOf()}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-xl font-bold">الجدول الزمني</h1>
+        <h1 className="text-xl font-bold">{tr('الجدول الزمني', 'Project timeline')}</h1>
+        <Link to="/phone-toolbar" className="text-xs text-oe-blue underline sm:hidden">
+          {tr('أزرار الجوال العلوية', 'Phone top-bar buttons')}
+        </Link>
         <select
           className="max-w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
           value={projectId}
@@ -325,7 +334,7 @@ export default function ProjectTimeline() {
             setParams(next, { replace: true });
           }}
         >
-          {!projectId && <option value="">اختر المشروع…</option>}
+          {!projectId && <option value="">{tr('اختر المشروع…', 'Choose a project…')}</option>}
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -345,14 +354,14 @@ export default function ProjectTimeline() {
       )}
 
       {!projectId ? (
-        <div className={box}>اختر المشروع.</div>
+        <div className={box}>{tr('اختر المشروع.', 'Choose a project.')}</div>
       ) : loadingSchedules || (scheduleId && isLoading) ? (
-        <div className={box}>جارٍ التحميل…</div>
+        <div className={box}>{tr('جارٍ التحميل…', 'Loading…')}</div>
       ) : !scheduleId ? (
         <div className={box}>
-          لا يوجد جدول زمني لهذا المشروع بعد.{' '}
+          {tr('لا يوجد جدول زمني لهذا المشروع بعد.', 'This project has no schedule yet.')}{' '}
           <Link to="/schedule" className="text-oe-blue underline">
-            أنشئه من الجدول الزمني 4D
+            {tr('أنشئه من الجدول الزمني 4D', 'Create one in 4D Schedule')}
           </Link>
         </div>
       ) : (
@@ -361,30 +370,30 @@ export default function ProjectTimeline() {
             <div className="text-sm text-content-secondary">{schedules.find((s) => s.id === scheduleId)?.name}</div>
             <div className="grid grid-cols-3 gap-2 text-center">
               <div className="rounded-lg bg-surface-secondary p-2">
-                <div className="text-xs text-content-tertiary">الإنجاز الفعلي</div>
+                <div className="text-xs text-content-tertiary">{tr('الإنجاز الفعلي', 'Actual progress')}</div>
                 <div className="text-2xl font-bold text-oe-blue">{overall.toFixed(0)}%</div>
               </div>
               <div className="rounded-lg bg-surface-secondary p-2">
-                <div className="text-xs text-content-tertiary">المخطط حتى اليوم</div>
+                <div className="text-xs text-content-tertiary">{tr('المخطط حتى اليوم', 'Planned by today')}</div>
                 <div className="text-2xl font-bold">{planned.toFixed(0)}%</div>
               </div>
               <div className="rounded-lg bg-surface-secondary p-2">
-                <div className="text-xs text-content-tertiary">{toDelivery >= 0 ? 'باقي على التسليم' : 'تجاوز التسليم'}</div>
+                <div className="text-xs text-content-tertiary">{toDelivery >= 0 ? tr('باقي على التسليم', 'Days to handover') : tr('تجاوز التسليم', 'Days past handover')}</div>
                 <div className="text-2xl font-bold">{Math.abs(toDelivery)}</div>
-                <div className="text-xs text-content-tertiary">يوم</div>
+                <div className="text-xs text-content-tertiary">{tr('يوم', 'days')}</div>
               </div>
             </div>
             <div>
               <div className="mb-1 flex justify-between text-xs text-content-secondary">
-                <span>البداية {fmt(iso(span.start))}</span>
-                <span>التسليم {fmt(iso(span.end))}</span>
+                <span>{tr('البداية', 'Start')} {fmt(iso(span.start))}</span>
+                <span>{tr('التسليم', 'Handover')} {fmt(iso(span.end))}</span>
               </div>
               <div className="relative h-4 overflow-hidden rounded-full bg-surface-secondary">
                 <div className="absolute inset-y-0 h-full rounded-full bg-oe-blue" style={{ insetInlineStart: 0, width: `${overall}%` }} />
                 <div className="absolute inset-y-0 w-0.5 bg-red-600" style={{ insetInlineStart: `${elapsed}%` }} />
               </div>
               <div className="mt-1 text-xs text-content-tertiary">
-                الأزرق: ما أُنجز من العمل. الخط الأحمر: اليوم ({elapsed.toFixed(0)}% من مدة المشروع مضت).
+                {tr(`الأزرق: ما أُنجز من العمل. الخط الأحمر: اليوم (${elapsed.toFixed(0)}% من مدة المشروع مضت).`, `Blue: work done. Red line: today (${elapsed.toFixed(0)}% of the project time has passed).`)}
               </div>
             </div>
             <div
@@ -393,16 +402,16 @@ export default function ProjectTimeline() {
               }`}
             >
               {overall + 5 < planned
-                ? `المشروع متأخر عن الخطة بحوالي ${(planned - overall).toFixed(0)} نقطة.`
+                ? tr(`المشروع متأخر عن الخطة بحوالي ${(planned - overall).toFixed(0)} نقطة.`, `Behind plan by about ${(planned - overall).toFixed(0)} points.`)
                 : overall > planned + 5
-                  ? `المشروع متقدم على الخطة بحوالي ${(overall - planned).toFixed(0)} نقطة.`
-                  : 'المشروع ماشٍ حسب الخطة تقريباً.'}
+                  ? tr(`المشروع متقدم على الخطة بحوالي ${(overall - planned).toFixed(0)} نقطة.`, `Ahead of plan by about ${(overall - planned).toFixed(0)} points.`)
+                  : tr('المشروع ماشٍ حسب الخطة تقريباً.', 'Roughly on plan.')}
             </div>
             <div className="flex flex-wrap gap-2 text-xs">
-              <Badge variant="success">منجز {count('done')}</Badge>
-              <Badge variant="blue">جارٍ {count('running')}</Badge>
-              <Badge variant="error">متأخر {count('late') + count('should_start')}</Badge>
-              <Badge variant="neutral">قادم {count('upcoming')}</Badge>
+              <Badge variant="success">{tr('منجز', 'Done')} {count('done')}</Badge>
+              <Badge variant="blue">{tr('جارٍ', 'Running')} {count('running')}</Badge>
+              <Badge variant="error">{tr('متأخر', 'Late')} {count('late') + count('should_start')}</Badge>
+              <Badge variant="neutral">{tr('قادم', 'Upcoming')} {count('upcoming')}</Badge>
             </div>
           </div>
 
@@ -425,18 +434,18 @@ export default function ProjectTimeline() {
           {shown.length === 0 ? (
             <div className={box}>
               {filter === 'late'
-                ? 'لا يوجد شيء متأخر. ممتاز.'
+                ? tr('لا يوجد شيء متأخر. ممتاز.', 'Nothing is late.')
                 : filter === 'now'
-                  ? 'لا يوجد نشاط جارٍ اليوم.'
+                  ? tr('لا يوجد نشاط جارٍ اليوم.', 'Nothing is running today.')
                   : filter === 'next'
-                    ? 'لا شيء يبدأ خلال 30 يوماً.'
-                    : 'لا يوجد.'}
+                    ? tr('لا شيء يبدأ خلال 30 يوماً.', 'Nothing starts in the next 30 days.')
+                    : tr('لا يوجد.', 'Nothing here.')}
             </div>
           ) : filter === 'all' ? (
             byMonth.map(([m, list]) => (
               <div key={m} className="space-y-2">
                 <div className="px-1 pt-2 text-sm font-bold text-content-secondary">
-                  {AR_MONTHS[Number(m.slice(5, 7)) - 1]} {m.slice(0, 4)}
+                  {monthsOf()[Number(m.slice(5, 7)) - 1]} {m.slice(0, 4)}
                 </div>
                 {list.map((a) => (
                   <ActivityCard
@@ -471,7 +480,7 @@ export default function ProjectTimeline() {
 
           <div className="pb-20 text-center">
             <Link to="/schedule" className="text-sm text-oe-blue underline">
-              فتح الجدول الكامل (مخطط Gantt) للتعديل
+              {tr('فتح الجدول الكامل (مخطط Gantt) للتعديل', 'Open the full schedule (Gantt) to edit')}
             </Link>
           </div>
         </>
