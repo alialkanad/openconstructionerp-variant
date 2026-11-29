@@ -9,7 +9,8 @@
  *    leaving 0px for the chart: the bars only showed after dragging the
  *    divider. On phones the list takes ~42% and the chart the rest.
  * 3. The top bar's icon row was wider than a phone and pushed the menu button
- *    off the screen; it now scrolls sideways instead.
+ *    off the screen. On phones the "learn this step", "what's new" and
+ *    "background services" buttons are hidden so it fits (they stay on desktop).
  * 4. Nothing inside the main area may widen the page beyond the screen.
  */
 @media (max-width: 767px) {
@@ -36,17 +37,13 @@
     max-width: 100%;
   }
 
-  header.oe-app-header > .flex.items-center.shrink-0 {
-    flex-shrink: 1;
-    min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  header.oe-app-header > .flex.items-center.shrink-0::-webkit-scrollbar {
+  /* Top bar: hide three low-priority buttons on phones so the row fits.
+     (Do not make this row scroll: that clipped its drop-down menus,
+     e.g. the language list.) */
+  header.oe-app-header > .flex.items-center.shrink-0 > .contents > .relative.z-30,
+  header.oe-app-header > .flex.items-center.shrink-0 > button.relative.h-8.w-8,
+  header.oe-app-header > .flex.items-center.shrink-0 > button.relative.shrink-0.px-1\.5 {
     display: none;
-  }
-  header.oe-app-header > .flex.items-center.shrink-0 > * {
-    flex-shrink: 0;
   }
 
   /* Gantt: list | divider | chart */
