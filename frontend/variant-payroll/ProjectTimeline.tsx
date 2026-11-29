@@ -139,7 +139,7 @@ function ActivityCard({
               {a.name}
             </div>
             <div className="mt-0.5 text-xs text-content-secondary">
-              {milestone ? fmt(a.start_date) : `${fmt(a.start_date, false)} ← ${fmt(a.end_date)}`}
+              {milestone ? fmt(a.start_date) : `${fmt(a.start_date, false)} ${isAr() ? "←" : "→"} ${fmt(a.end_date)}`}
               {!milestone && a.duration_days ? ` · ${a.duration_days} ${tr('يوم عمل', 'working days')}` : ''}
             </div>
           </div>
