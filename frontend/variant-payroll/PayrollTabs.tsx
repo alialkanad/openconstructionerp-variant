@@ -10,6 +10,8 @@ import {
   api,
   fmtMoney,
   isoDay,
+  lineBalance,
+  monthName,
   PAYROLL_STATUS_LABEL,
   TYPE_LABEL,
   type PayLine,
@@ -56,6 +58,10 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
     queryKey: ['vpay-adjustments', projectId, month],
     queryFn: () => api.adjustments(projectId, month),
   });
+  const { data: payroll } = useQuery({
+    queryKey: ['vpay-payroll', projectId, month],
+    queryFn: () => api.payroll(projectId, month),
+  });
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['vpay-advances', projectId] });
     qc.invalidateQueries({ queryKey: ['vpay-adjustments', projectId] });
@@ -65,10 +71,13 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
   const [adv, setAdv] = useState({ worker_id: '', advance_date: isoDay(new Date()), amount: '', kind: 'advance' as 'advance' | 'expense', note: '' });
   const addAdv = useMutation({
     mutationFn: () => api.addAdvance(projectId, { ...adv, note: adv.note || null }),
-    onSuccess: () => {
+    onSuccess: (a) => {
       refresh();
       setAdv({ ...adv, amount: '', note: '' });
-      okToast('تم تسجيل المبلغ على حساب العامل');
+      if (a.apply_month) {
+        setMonth(a.apply_month);
+        okToast(`رواتب شهر ${monthName(adv.advance_date.slice(0, 7))} مقفلة، فسُجّل المبلغ ويُخصم من راتب ${monthName(a.apply_month)}`);
+      } else okToast('تم تسجيل المبلغ على حساب العامل');
     },
     onError: errToast,
   });
@@ -116,6 +125,10 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
   );
 
   const advTotal = advances.reduce((s, a) => s + Number(a.amount), 0);
+  const balances = payroll?.lines ?? [];
+  const selLine = balances.find((l) => l.worker_id === adv.worker_id);
+  const monthClosed = !!payroll && payroll.status !== 'preview';
+  const money = (n: number) => <span className={n < 0 ? 'text-red-600 font-semibold' : ''}>{fmtMoney(n)}</span>;
 
   return (
     <div className="space-y-3">
@@ -127,7 +140,13 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
         <div className="font-semibold">سلفة أو مصروف على حساب عامل</div>
         <div className="text-xs text-content-tertiary">
           أي مبلغ يأخذه العامل (يومي أو أسبوعي) يُسجَّل هنا ويُخصم من راتبه عند إقفال الشهر. ما يُكتب في كشف الحضور اليومي يُخصم أيضاً.
+          إذا كانت رواتب شهر التاريخ مقفلة يُخصم المبلغ تلقائياً من الشهر التالي. إذا زادت السلف عن الراتب يظهر الرصيد بالسالب ويُرحّل على العامل.
         </div>
+        {monthClosed && (
+          <div className="rounded-lg bg-amber-50 p-2 text-xs text-amber-800">
+            رواتب {monthName(month)} مقفلة. أي سلفة بتاريخ في هذا الشهر ستُخصم من الشهر التالي.
+          </div>
+        )}
         <div className="grid gap-2 sm:grid-cols-5">
           {workerSelect(adv.worker_id, (v) => setAdv({ ...adv, worker_id: v }))}
           <input
@@ -154,6 +173,15 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
         >
           تسجيل
         </Button>
+        {selLine && (
+          <div className="text-xs text-content-secondary">
+            رصيد {selLine.worker_name} في {monthName(month)}: صافي الراتب {fmtMoney(selLine.net_pay)} − المأخوذ{' '}
+            {fmtMoney(Number(selLine.cash_paid) + Number(selLine.advances))} = {money(lineBalance(selLine))}
+            {Number(adv.amount) > 0 && !monthClosed && (
+              <> ← بعد هذا المبلغ: {money(lineBalance(selLine) - Number(adv.amount))}</>
+            )}
+          </div>
+        )}
         {advances.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -170,7 +198,12 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
               <tbody>
                 {advances.map((a) => (
                   <tr key={a.id} className="border-t border-border-light">
-                    <td className="p-1 whitespace-nowrap">{a.advance_date}</td>
+                    <td className="p-1 whitespace-nowrap">
+                      {a.advance_date}
+                      {a.apply_month && a.apply_month !== a.advance_date.slice(0, 7) && (
+                        <div className="text-xs text-amber-700">يُخصم من {monthName(a.apply_month)}</div>
+                      )}
+                    </td>
                     <td className="p-1">{a.worker_name}</td>
                     <td className="p-1">{ADVANCE_KIND_LABEL[a.kind] ?? a.kind}</td>
                     <td className="p-1">{fmtMoney(a.amount)}</td>
@@ -198,6 +231,37 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
           </div>
         )}
       </div>
+
+      {balances.length > 0 && (
+        <div className={`${box} space-y-2`}>
+          <div className="font-semibold">حساب العمال في {monthName(month)}</div>
+          <div className="text-xs text-content-tertiary">
+            صافي الراتب للشهر كاملاً ناقص ما أخذه العامل. الرقم بالسالب (أحمر) يعني أن العامل أخذ أكثر من راتبه، ويُرحّل الفرق عليه للشهر القادم.
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="text-content-tertiary">
+                <tr>
+                  <th className="p-1 text-start">العامل</th>
+                  <th className="p-1 text-start">صافي الراتب</th>
+                  <th className="p-1 text-start">سلف ومصاريف ومدفوعات</th>
+                  <th className="p-1 text-start">الرصيد</th>
+                </tr>
+              </thead>
+              <tbody>
+                {balances.map((l) => (
+                  <tr key={l.worker_id} className="border-t border-border-light">
+                    <td className="p-1">{l.worker_name}</td>
+                    <td className="p-1">{fmtMoney(l.net_pay)}</td>
+                    <td className="p-1">{fmtMoney(Number(l.cash_paid) + Number(l.advances))}</td>
+                    <td className="p-1">{money(lineBalance(l))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className={`${box} space-y-2`}>
         <div className="font-semibold">مكافآت وبدلات وخصومات الشهر</div>
@@ -301,8 +365,8 @@ ${Number(l.cnss_employee) ? row('الضمان الاجتماعي (حصة الع�
 <tr class="tot"><td>صافي الراتب</td><td>${fmtMoney(l.net_pay)}</td></tr>
 ${Number(l.cash_paid) ? row('مدفوع خلال الشهر (كشف الحضور)', l.cash_paid, true) : ''}
 ${Number(l.advances) ? row('سلف ومصاريف', l.advances, true) : ''}
-<tr class="tot"><td>المتبقي للصرف</td><td>${fmtMoney(l.due)}</td></tr>
-${Number(l.carry_over) ? `<tr><td>مرحّل كسلفة للشهر القادم</td><td>${fmtMoney(l.carry_over)}</td></tr>` : ''}
+<tr class="tot"><td>${Number(l.carry_over) ? 'الرصيد (على العامل)' : 'المتبقي للصرف'}</td><td>${fmtMoney(lineBalance(l))}</td></tr>
+${Number(l.carry_over) ? `<tr><td>يُرحّل كسلفة على الشهر القادم</td><td>${fmtMoney(l.carry_over)}</td></tr>` : ''}
 </table>
 <div class="sig"><div>توقيع العامل</div><div>المشرف</div><div>المهندس</div></div>
 </div>`;
@@ -441,9 +505,13 @@ export function PayrollTab({ projectId, isManager }: { projectId: string; isMana
                     <td className="p-2 font-semibold">{fmtMoney(l.net_pay)}</td>
                     <td className="p-2">{fmtMoney(Number(l.cash_paid) + Number(l.advances))}</td>
                     <td className="p-2 font-semibold">
-                      {fmtMoney(l.due)}
-                      {Number(l.carry_over) > 0 && (
-                        <div className="text-xs text-red-600">يُرحّل {fmtMoney(l.carry_over)}</div>
+                      {Number(l.carry_over) > 0 ? (
+                        <>
+                          <span className="text-red-600">{fmtMoney(lineBalance(l))}</span>
+                          <div className="text-xs text-red-600">عليه، يُرحّل للشهر القادم</div>
+                        </>
+                      ) : (
+                        fmtMoney(l.due)
                       )}
                     </td>
                     <td className="p-2 whitespace-nowrap">

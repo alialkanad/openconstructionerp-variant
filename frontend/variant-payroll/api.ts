@@ -169,6 +169,7 @@ export interface Advance {
   kind: 'advance' | 'expense' | 'carry';
   note: string | null;
   payrun_id: string | null;
+  apply_month?: string | null;
   created_at: string;
 }
 
@@ -287,6 +288,17 @@ export function fmtMoney(v: string | number | null | undefined): string {
   const n = Number(v ?? 0);
   if (!Number.isFinite(n)) return '0';
   return n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
+/** What the worker is owed (+) or owes (−) after advances, before the month is paid. */
+export function lineBalance(l: { due: string; carry_over: string }): number {
+  return Number(l.due) - Number(l.carry_over);
+}
+
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+export function monthName(ym: string): string {
+  const [y, m] = ym.split('-');
+  return `${AR_MONTHS[Number(m) - 1] ?? m} ${y}`;
 }
 
 export const TYPE_LABEL: Record<WorkerType, string> = {

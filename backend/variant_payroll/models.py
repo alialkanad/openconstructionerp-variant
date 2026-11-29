@@ -231,6 +231,8 @@ class Advance(Base):
     payrun_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     # For kind="carry": the closed month that created it (removed if that month is reopened).
     source_run_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    # "YYYY-MM": given after its own month was closed, so it is deducted from this later month.
+    apply_month: Mapped[str | None] = mapped_column(String(7), nullable=True)
 
 
 class Adjustment(Base):

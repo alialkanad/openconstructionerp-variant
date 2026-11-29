@@ -57,6 +57,18 @@ def _next_month(month: str) -> str:
     return f"{y + (m == 12):04d}-{(m % 12) + 1:02d}"
 
 
+def _advance_in_month(month: str, start: date, end: date):
+    """Advances deducted in ``month``: those moved to it, those dated in it, and earlier carry-overs."""
+    return or_(
+        Advance.apply_month == month,
+        and_(
+            Advance.apply_month.is_(None),
+            Advance.advance_date <= end,
+            or_(Advance.advance_date >= start, Advance.kind == "carry"),
+        ),
+    )
+
+
 class PayRunService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
@@ -80,7 +92,13 @@ class PayRunService:
         start, end = _month_bounds(month)
         res = await self.session.execute(
             select(Advance)
-            .where(Advance.project_id == project_id, Advance.advance_date >= start, Advance.advance_date <= end)
+            .where(
+                Advance.project_id == project_id,
+                or_(
+                    Advance.apply_month == month,
+                    and_(Advance.advance_date >= start, Advance.advance_date <= end),
+                ),
+            )
             .order_by(Advance.advance_date.desc(), Advance.created_at.desc())
         )
         rows = list(res.scalars().all())
@@ -88,8 +106,12 @@ class PayRunService:
         return [(a, names.get(a.worker_id, "")) for a in rows]
 
     async def add_advance(self, project_id: uuid.UUID, data: AdvanceIn, user_id: str) -> Advance:
-        if await self._closed(project_id, data.advance_date.strftime("%Y-%m")):
-            raise HTTPException(status.HTTP_409_CONFLICT, "This month's payroll is closed")
+        # A closed month cannot change, so an advance dated in it is deducted from the next open month.
+        apply_month = None
+        month = data.advance_date.strftime("%Y-%m")
+        while await self._closed(project_id, month):
+            month = _next_month(month)
+            apply_month = month
         allowed = {w.id for w, _ in await self.base.workers_on(project_id, data.advance_date, data.advance_date)}
         if data.worker_id not in allowed:
             raise HTTPException(422, "The worker is not on this project on that date")
@@ -101,6 +123,7 @@ class PayRunService:
             kind=data.kind,
             note=data.note,
             created_by=user_id,
+            apply_month=apply_month,
         )
         self.session.add(a)
         await self.session.flush()
@@ -164,8 +187,7 @@ class PayRunService:
                 select(Advance).where(
                     Advance.project_id == project_id,
                     Advance.payrun_id.is_(None),
-                    Advance.advance_date <= end,
-                    or_(Advance.advance_date >= start, Advance.kind == "carry"),
+                    _advance_in_month(month, start, end),
                 )
             )
         ).scalars().all()
@@ -400,8 +422,7 @@ class PayRunService:
                 select(Advance).where(
                     Advance.project_id == project_id,
                     Advance.payrun_id.is_(None),
-                    Advance.advance_date <= end,
-                    or_(Advance.advance_date >= start, Advance.kind == "carry"),
+                    _advance_in_month(month, start, end),
                     or_(Advance.source_run_id.is_(None), Advance.source_run_id != run.id),
                 )
             )

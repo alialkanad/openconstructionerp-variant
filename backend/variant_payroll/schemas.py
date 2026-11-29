@@ -265,6 +265,7 @@ class AdvanceOut(BaseModel):
     kind: str
     note: str | None
     payrun_id: uuid.UUID | None
+    apply_month: str | None = None
     created_at: datetime
 
 
