@@ -310,3 +310,78 @@ class PayLine(Base):
     paid_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     run: Mapped[PayRun] = relationship(back_populates="lines")
+
+
+# ── phase 4: piece-rate tasks ───────────────────────────────────────────────
+
+TASK_STATUSES = ("open", "in_progress", "completed", "closed", "cancelled")
+CLAIM_STATUSES = ("submitted", "approved", "rejected", "paid")
+
+
+class PieceTask(Base):
+    """A job paid by the piece or as a lump sum, outside the monthly payroll.
+
+    It can go to a worker already on the payroll or to someone hired only for
+    this job. The foreman reports what was done (a claim), the engineer approves
+    it, and each approved claim becomes its own payable invoice.
+    """
+
+    __tablename__ = "oe_vpay_task"
+    __table_args__ = (UniqueConstraint("project_id", "seq", name="uq_vpay_task_project_seq"),)
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_projects_project.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    seq: Mapped[int] = mapped_column(nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Either a payroll worker or a person hired only for this task.
+    worker_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_worker.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    assignee_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    assignee_phone: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    # Optional link to a bill-of-quantities item (read-only reference).
+    boq_position_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    boq_label: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    unit: Mapped[str] = mapped_column(String(30), nullable=False, default="مقطوعية", server_default="مقطوعية")
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)
+    unit_rate: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    total: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    start_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open", server_default="open")
+    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    claims: Mapped[list["TaskClaim"]] = relationship(
+        back_populates="task", cascade="all, delete-orphan", lazy="selectin", order_by="TaskClaim.seq"
+    )
+
+
+class TaskClaim(Base):
+    """Work reported done on a task: submitted by the foreman, approved by the engineer, then paid."""
+
+    __tablename__ = "oe_vpay_task_claim"
+    __table_args__ = (UniqueConstraint("task_id", "seq", name="uq_vpay_claim_task_seq"),)
+
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_task.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
+    seq: Mapped[int] = mapped_column(nullable=False)
+    claim_date: Mapped[date] = mapped_column(Date, nullable=False)
+    quantity: Mapped[Decimal] = mapped_column(Numeric(18, 3), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="submitted", server_default="submitted")
+    submitted_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    reject_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    invoice_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    paid_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0")
+    paid_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+
+    task: Mapped[PieceTask] = relationship(back_populates="claims")

@@ -338,3 +338,122 @@ class PayrollOut(BaseModel):
 class PayIn(BaseModel):
     payment_date: date
     worker_ids: list[uuid.UUID] | None = None  # None = everyone still unpaid
+
+
+# ── phase 4: piece-rate tasks ───────────────────────────────────────────────
+
+
+class TaskIn(BaseModel):
+    title: str = Field(min_length=1, max_length=255)
+    description: str | None = None
+    worker_id: uuid.UUID | None = None
+    assignee_name: str | None = Field(default=None, max_length=255)
+    assignee_phone: str | None = Field(default=None, max_length=50)
+    boq_position_id: uuid.UUID | None = None
+    boq_label: str | None = Field(default=None, max_length=500)
+    unit: str = Field(default="مقطوعية", min_length=1, max_length=30)
+    quantity: Decimal = Field(gt=0)
+    unit_rate: Decimal = Field(ge=0)
+    start_date: date | None = None
+    due_date: date | None = None
+    notes: str | None = None
+
+
+class TaskUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = None
+    unit: str | None = Field(default=None, min_length=1, max_length=30)
+    quantity: Decimal | None = Field(default=None, gt=0)
+    unit_rate: Decimal | None = Field(default=None, ge=0)
+    start_date: date | None = None
+    due_date: date | None = None
+    notes: str | None = None
+    status: str | None = Field(default=None, pattern=r"^(open|closed|cancelled)$")
+
+
+class ClaimIn(BaseModel):
+    claim_date: date
+    quantity: Decimal | None = Field(default=None, gt=0)
+    complete: bool = False  # report all the remaining quantity as done
+    note: str | None = None
+
+
+class ClaimDecision(BaseModel):
+    approve: bool
+    reason: str | None = None
+
+
+class ClaimPayIn(BaseModel):
+    payment_date: date
+    amount: Decimal | None = Field(default=None, gt=0)  # default: what is left on the claim
+
+
+class ClaimOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    seq: int
+    claim_date: date
+    quantity: Decimal
+    amount: Decimal
+    note: str | None
+    status: str
+    submitted_by: str | None
+    submitted_by_name: str = ""
+    approved_by: str | None
+    approved_by_name: str = ""
+    approved_at: datetime | None
+    reject_reason: str | None
+    invoice_id: uuid.UUID | None
+    invoice_number: str | None = None
+    paid_amount: Decimal
+    paid_date: date | None
+
+
+class TaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    seq: int
+    code: str = ""
+    title: str
+    description: str | None
+    worker_id: uuid.UUID | None
+    assignee_name: str
+    assignee_phone: str | None
+    contact_id: uuid.UUID | None
+    boq_position_id: uuid.UUID | None
+    boq_label: str | None
+    unit: str
+    quantity: Decimal
+    unit_rate: Decimal
+    total: Decimal
+    start_date: date | None
+    due_date: date | None
+    status: str
+    notes: str | None
+    created_at: datetime
+    # computed
+    done_qty: Decimal = Decimal("0")  # approved (and paid) claims
+    pending_qty: Decimal = Decimal("0")  # submitted, waiting for the engineer
+    approved_amount: Decimal = Decimal("0")
+    paid_amount: Decimal = Decimal("0")
+    unpaid_amount: Decimal = Decimal("0")  # approved but not paid yet
+    claims: list[ClaimOut] = []
+
+
+class TaskListOut(BaseModel):
+    tasks: list[TaskOut]
+    totals: dict[str, Decimal]
+    can_approve: bool
+    can_pay: bool
+
+
+class BoqItemOut(BaseModel):
+    id: uuid.UUID
+    ordinal: str
+    description: str
+    unit: str
+    quantity: str
+    boq_name: str

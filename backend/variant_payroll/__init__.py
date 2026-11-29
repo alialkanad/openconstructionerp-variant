@@ -13,6 +13,14 @@ NOTIFICATION_TEMPLATES = {
     "variant_payroll.notify.attendance_late_body": "كشف حضور يوم {date} لمشروع {project} ما زال ناقصاً. سجّله الآن قبل أن يُنسى.",
     "variant_payroll.notify.sheet_submitted_title": "كشف حضور بانتظار اعتمادك - {project}",
     "variant_payroll.notify.sheet_submitted_body": "أرسل المشرف كشف حضور يوم {date} لمشروع {project}. راجعه واعتمده.",
+    "variant_payroll.notify.task_new_title": "مهمة جديدة بالقطعة - {project}",
+    "variant_payroll.notify.task_new_body": "أُضيفت مهمة \"{task}\" ينفّذها {who}. سجّل الإنجاز عند انتهاء العمل.",
+    "variant_payroll.notify.claim_title": "إنجاز مهمة بانتظار اعتمادك - {project}",
+    "variant_payroll.notify.claim_body": "سجّل المشرف إنجاز {qty} في مهمة \"{task}\" ({who}) بمبلغ {amount}. راجعه واعتمده.",
+    "variant_payroll.notify.claim_approved_title": "اعتُمد إنجاز مهمة - {project}",
+    "variant_payroll.notify.claim_approved_body": "اعتمد المهندس دفعة مهمة \"{task}\" بمبلغ {amount}.",
+    "variant_payroll.notify.claim_rejected_title": "رُفض إنجاز مهمة - {project}",
+    "variant_payroll.notify.claim_rejected_body": "رفض المهندس الإنجاز المسجّل في مهمة \"{task}\". السبب: {reason}",
 }
 
 

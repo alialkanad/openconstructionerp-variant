@@ -224,7 +224,118 @@ export interface Payroll {
   currency_code: string;
 }
 
+export type TaskStatus = 'open' | 'in_progress' | 'completed' | 'closed' | 'cancelled';
+export type ClaimStatus = 'submitted' | 'approved' | 'rejected' | 'paid';
+
+export interface Claim {
+  id: string;
+  seq: number;
+  claim_date: string;
+  quantity: string;
+  amount: string;
+  note: string | null;
+  status: ClaimStatus;
+  submitted_by_name: string;
+  approved_by_name: string;
+  approved_at: string | null;
+  reject_reason: string | null;
+  invoice_id: string | null;
+  invoice_number: string | null;
+  paid_amount: string;
+  paid_date: string | null;
+}
+
+export interface Task {
+  id: string;
+  project_id: string;
+  seq: number;
+  code: string;
+  title: string;
+  description: string | null;
+  worker_id: string | null;
+  assignee_name: string;
+  assignee_phone: string | null;
+  boq_position_id: string | null;
+  boq_label: string | null;
+  unit: string;
+  quantity: string;
+  unit_rate: string;
+  total: string;
+  start_date: string | null;
+  due_date: string | null;
+  status: TaskStatus;
+  notes: string | null;
+  created_at: string;
+  done_qty: string;
+  pending_qty: string;
+  approved_amount: string;
+  paid_amount: string;
+  unpaid_amount: string;
+  claims: Claim[];
+}
+
+export interface TaskList {
+  tasks: Task[];
+  totals: Record<string, string>;
+  can_approve: boolean;
+  can_pay: boolean;
+}
+
+export interface TaskInput {
+  title: string;
+  description?: string | null;
+  worker_id?: string | null;
+  assignee_name?: string | null;
+  assignee_phone?: string | null;
+  boq_position_id?: string | null;
+  boq_label?: string | null;
+  unit: string;
+  quantity: string;
+  unit_rate: string;
+  start_date?: string | null;
+  due_date?: string | null;
+  notes?: string | null;
+}
+
+export interface BoqItem {
+  id: string;
+  ordinal: string;
+  description: string;
+  unit: string;
+  quantity: string;
+  boq_name: string;
+}
+
+export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
+  open: 'لم تبدأ',
+  in_progress: 'قيد التنفيذ',
+  completed: 'مُنجزة',
+  closed: 'مُغلقة',
+  cancelled: 'ملغاة',
+};
+
+export const CLAIM_STATUS_LABEL: Record<ClaimStatus, string> = {
+  submitted: 'بانتظار اعتماد المهندس',
+  approved: 'معتمدة - لم تُصرف',
+  rejected: 'مرفوضة',
+  paid: 'مصروفة',
+};
+
 export const api = {
+  tasks: (pid: string) => apiGet<TaskList>(`${BASE}/projects/${pid}/tasks`),
+  createTask: (pid: string, body: TaskInput) => apiPost<Task>(`${BASE}/projects/${pid}/tasks`, body),
+  updateTask: (pid: string, tid: string, body: Partial<TaskInput> & { status?: 'open' | 'closed' | 'cancelled' }) =>
+    apiPatch<Task>(`${BASE}/projects/${pid}/tasks/${tid}`, body),
+  deleteTask: (pid: string, tid: string) => apiDelete<void>(`${BASE}/projects/${pid}/tasks/${tid}`),
+  addClaim: (pid: string, tid: string, body: { claim_date: string; quantity?: string | null; complete?: boolean; note?: string | null }) =>
+    apiPost<Task>(`${BASE}/projects/${pid}/tasks/${tid}/claims`, body),
+  deleteClaim: (pid: string, tid: string, cid: string) => apiDelete<Task>(`${BASE}/projects/${pid}/tasks/${tid}/claims/${cid}`),
+  decideClaim: (pid: string, tid: string, cid: string, body: { approve: boolean; reason?: string | null }) =>
+    apiPost<Task>(`${BASE}/projects/${pid}/tasks/${tid}/claims/${cid}/decide`, body),
+  payClaim: (pid: string, tid: string, cid: string, body: { payment_date: string; amount?: string | null }) =>
+    apiPost<Task>(`${BASE}/projects/${pid}/tasks/${tid}/claims/${cid}/pay`, body),
+  boqItems: (pid: string, q: string) =>
+    apiGet<BoqItem[]>(`${BASE}/projects/${pid}/boq-items${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   advances: (pid: string, month: string) => apiGet<Advance[]>(`${BASE}/projects/${pid}/advances?month=${month}`),
   addAdvance: (
     pid: string,

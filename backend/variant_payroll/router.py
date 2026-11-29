@@ -19,6 +19,14 @@
     GET  /templates                               worker templates to pick from (seeded on first read)
     POST /templates  PUT/DELETE /templates/{id}   manage templates (manage)
 
+  Phase 4 (piece-rate tasks, paid outside the monthly payroll):
+    GET/POST   /projects/{pid}/tasks                        list (with totals) / create
+    GET/PATCH/DELETE /projects/{pid}/tasks/{tid}
+    POST       /projects/{pid}/tasks/{tid}/claims           foreman reports work done
+    DELETE     /projects/{pid}/tasks/{tid}/claims/{cid}
+    POST       /projects/{pid}/tasks/{tid}/claims/{cid}/decide   engineer approves (invoice) or rejects
+    POST       /projects/{pid}/tasks/{tid}/claims/{cid}/pay      manager pays, fully or in parts
+    GET        /projects/{pid}/boq-items?q=                 BOQ items to link a task to
   Phase 2 (advances, bonuses, CNSS, closing the month):
     GET/POST   /projects/{pid}/advances?month=     advances & expenses on a worker's account
     DELETE     /projects/{pid}/advances/{id}
@@ -68,6 +76,17 @@ from app.modules.variant_payroll.schemas import (
     WorkerUpdate,
 )
 from app.modules.variant_payroll.payrun import PayRunService
+from app.modules.variant_payroll.schemas import (
+    BoqItemOut,
+    ClaimDecision,
+    ClaimIn,
+    ClaimPayIn,
+    TaskIn,
+    TaskListOut,
+    TaskOut,
+    TaskUpdate,
+)
+from app.modules.variant_payroll.tasks import TaskService
 from app.modules.variant_payroll.service import PayrollService, TemplateService
 
 router = APIRouter(tags=["Variant Monthly Payroll"])
@@ -439,3 +458,124 @@ async def get_payslip(
 ) -> dict:
     await verify_project_access(project_id, user_id, session)
     return await PayRunService(session).payslip(project_id, _month(month), worker_id, user_id, _role(payload))
+
+
+# ── phase 4: piece-rate tasks ───────────────────────────────────────────────
+
+
+@router.get("/projects/{project_id}/tasks", response_model=TaskListOut, dependencies=READ)
+async def list_tasks(
+    project_id: uuid.UUID, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> TaskListOut:
+    await verify_project_access(project_id, user_id, session)
+    return await TaskService(session).list(project_id, user_id, _role(payload))
+
+
+@router.post("/projects/{project_id}/tasks", response_model=TaskOut, status_code=201, dependencies=ATTEND)
+async def create_task(
+    project_id: uuid.UUID, data: TaskIn, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> TaskOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = TaskService(session)
+    t = await svc.create(project_id, data, user_id, _role(payload))
+    await session.commit()
+    return await svc.one(project_id, t.id)
+
+
+@router.get("/projects/{project_id}/tasks/{task_id}", response_model=TaskOut, dependencies=READ)
+async def get_task(project_id: uuid.UUID, task_id: uuid.UUID, user_id: CurrentUserId, session: SessionDep) -> TaskOut:
+    await verify_project_access(project_id, user_id, session)
+    return await TaskService(session).one(project_id, task_id)
+
+
+@router.patch("/projects/{project_id}/tasks/{task_id}", response_model=TaskOut, dependencies=ATTEND)
+async def update_task(
+    project_id: uuid.UUID,
+    task_id: uuid.UUID,
+    data: TaskUpdate,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+) -> TaskOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = TaskService(session)
+    await svc.update(project_id, task_id, data, user_id, _role(payload))
+    await session.commit()
+    return await svc.one(project_id, task_id)
+
+
+@router.delete("/projects/{project_id}/tasks/{task_id}", status_code=204, dependencies=ATTEND)
+async def delete_task(
+    project_id: uuid.UUID, task_id: uuid.UUID, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> None:
+    await verify_project_access(project_id, user_id, session)
+    await TaskService(session).delete(project_id, task_id, user_id, _role(payload))
+    await session.commit()
+
+
+@router.post("/projects/{project_id}/tasks/{task_id}/claims", response_model=TaskOut, status_code=201,
+             dependencies=ATTEND)
+async def add_claim(
+    project_id: uuid.UUID, task_id: uuid.UUID, data: ClaimIn, user_id: CurrentUserId, session: SessionDep
+) -> TaskOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = TaskService(session)
+    await svc.add_claim(project_id, task_id, data, user_id)
+    await session.commit()
+    return await svc.one(project_id, task_id)
+
+
+@router.delete("/projects/{project_id}/tasks/{task_id}/claims/{claim_id}", response_model=TaskOut,
+               dependencies=ATTEND)
+async def delete_claim(
+    project_id: uuid.UUID, task_id: uuid.UUID, claim_id: uuid.UUID, user_id: CurrentUserId, session: SessionDep
+) -> TaskOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = TaskService(session)
+    await svc.delete_claim(project_id, task_id, claim_id)
+    await session.commit()
+    return await svc.one(project_id, task_id)
+
+
+@router.post("/projects/{project_id}/tasks/{task_id}/claims/{claim_id}/decide", response_model=TaskOut,
+             dependencies=ATTEND)
+async def decide_claim(
+    project_id: uuid.UUID,
+    task_id: uuid.UUID,
+    claim_id: uuid.UUID,
+    data: ClaimDecision,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+) -> TaskOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = TaskService(session)
+    await svc.decide(project_id, task_id, claim_id, data, user_id, _role(payload))
+    await session.commit()
+    return await svc.one(project_id, task_id)
+
+
+@router.post("/projects/{project_id}/tasks/{task_id}/claims/{claim_id}/pay", response_model=TaskOut,
+             dependencies=MANAGE)
+async def pay_claim(
+    project_id: uuid.UUID,
+    task_id: uuid.UUID,
+    claim_id: uuid.UUID,
+    data: ClaimPayIn,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+) -> TaskOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = TaskService(session)
+    await svc.pay(project_id, task_id, claim_id, data, user_id, _role(payload))
+    await session.commit()
+    return await svc.one(project_id, task_id)
+
+
+@router.get("/projects/{project_id}/boq-items", response_model=list[BoqItemOut], dependencies=READ)
+async def boq_items(
+    project_id: uuid.UUID, user_id: CurrentUserId, session: SessionDep, q: str | None = Query(default=None, max_length=100)
+) -> list[BoqItemOut]:
+    await verify_project_access(project_id, user_id, session)
+    return await TaskService(session).boq_items(project_id, q)

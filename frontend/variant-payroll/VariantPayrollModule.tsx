@@ -26,8 +26,9 @@ import {
   type WorkerType,
 } from './api';
 import { AdvancesTab, PayrollTab } from './PayrollTabs';
+import { TasksTab } from './TasksTab';
 
-type Tab = 'attendance' | 'workers' | 'advances' | 'payroll' | 'settings';
+type Tab = 'attendance' | 'workers' | 'advances' | 'payroll' | 'tasks' | 'settings';
 
 interface ProjectRow {
   id: string;
@@ -86,6 +87,7 @@ export default function VariantPayrollModule() {
     { id: 'workers', label: 'العمال', show: true },
     { id: 'advances', label: 'السلف والمكافآت', show: true },
     { id: 'payroll', label: 'كشف الرواتب', show: true },
+    { id: 'tasks', label: 'مهام بالقطعة', show: true },
     { id: 'settings', label: 'الإعدادات', show: isManager },
   ];
 
@@ -185,6 +187,12 @@ export default function VariantPayrollModule() {
         <AdvancesTab projectId={projectId} isManager={isManager} />
       ) : tab === 'payroll' || tab === ('month' as Tab) ? (
         <PayrollTab projectId={projectId} isManager={isManager} />
+      ) : tab === 'tasks' ? (
+        <TasksTab
+          projectId={projectId}
+          projectName={projects.find((p) => p.id === projectId)?.name ?? ''}
+          focusTask={params.get('task')}
+        />
       ) : (
         <SettingsTab projectId={projectId} />
       )}

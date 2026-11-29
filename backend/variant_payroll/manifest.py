@@ -20,7 +20,7 @@ manifest = ModuleManifest(
     author="Variant Architecture Studio",
     category="community",
     depends=["oe_projects", "oe_users", "oe_contacts"],
-    optional_depends=["oe_notifications", "oe_finance"],
+    optional_depends=["oe_notifications", "oe_finance", "oe_boq"],
     auto_install=True,
     enabled=True,
 )
