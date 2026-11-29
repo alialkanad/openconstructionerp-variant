@@ -1,5 +1,6 @@
 // Variant monthly payroll - API client and types.
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from '@/shared/lib/api';
+import { isAr, tr } from './i18n';
 
 const BASE = '/v1/variant-payroll';
 
@@ -310,20 +311,34 @@ export interface BoqItem {
   boq_name: string;
 }
 
-export const TASK_STATUS_LABEL: Record<TaskStatus, string> = {
-  open: 'لم تبدأ',
-  in_progress: 'قيد التنفيذ',
-  completed: 'مُنجزة',
-  closed: 'مُغلقة',
-  cancelled: 'ملغاة',
-};
+/** A label map that answers in the current app language each time it is read. */
+function labels<K extends string>(m: Record<K, [string, string]>): Record<K, string> {
+  return new Proxy({} as Record<K, string>, {
+    get: (_t, k: string) => {
+      const v = (m as Record<string, [string, string]>)[k];
+      return v ? tr(v[0], v[1]) : undefined;
+    },
+    has: (_t, k: string) => k in m,
+    ownKeys: () => Object.keys(m),
+    getOwnPropertyDescriptor: (_t, k: string) =>
+      k in m ? { enumerable: true, configurable: true, value: tr(...(m as Record<string, [string, string]>)[k]!) } : undefined,
+  });
+}
 
-export const CLAIM_STATUS_LABEL: Record<ClaimStatus, string> = {
-  submitted: 'بانتظار اعتماد المهندس',
-  approved: 'معتمدة - لم تُصرف',
-  rejected: 'مرفوضة',
-  paid: 'مصروفة',
-};
+export const TASK_STATUS_LABEL: Record<TaskStatus, string> = labels({
+  open: ['لم تبدأ', 'Not started'],
+  in_progress: ['قيد التنفيذ', 'In progress'],
+  completed: ['مُنجزة', 'Done'],
+  closed: ['مُغلقة', 'Closed'],
+  cancelled: ['ملغاة', 'Cancelled'],
+});
+
+export const CLAIM_STATUS_LABEL: Record<ClaimStatus, string> = labels({
+  submitted: ['بانتظار اعتماد المهندس', 'Waiting for the engineer'],
+  approved: ['معتمدة - لم تُصرف', 'Approved - not paid'],
+  rejected: ['مرفوضة', 'Rejected'],
+  paid: ['مصروفة', 'Paid'],
+});
 
 export interface Loan {
   id: string;
@@ -548,46 +563,52 @@ export function lineBalance(l: { due: string; carry_over: string }): number {
 }
 
 const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export function monthName(ym: string): string {
   const [y, m] = ym.split('-');
-  return `${AR_MONTHS[Number(m) - 1] ?? m} ${y}`;
+  return `${(isAr() ? AR_MONTHS : EN_MONTHS)[Number(m) - 1] ?? m} ${y}`;
 }
 
-export const TYPE_LABEL: Record<WorkerType, string> = {
-  monthly_fixed: 'شهري ثابت',
-  monthly_attendance: 'شهري بالحضور',
-  daily: 'عامل يومية',
-};
+export const TYPE_LABEL: Record<WorkerType, string> = labels({
+  monthly_fixed: ['شهري ثابت', 'Monthly fixed'],
+  monthly_attendance: ['شهري بالحضور', 'Monthly by attendance'],
+  daily: ['عامل يومية', 'Day labourer'],
+});
 
-export const STATUS_LABEL: Record<LineStatus, string> = {
-  present: 'حاضر',
-  absent: 'غائب',
-  half: 'نصف يوم',
-  paid_leave: 'إجازة مدفوعة',
-};
+export const STATUS_LABEL: Record<LineStatus, string> = labels({
+  present: ['حاضر', 'Present'],
+  absent: ['غائب', 'Absent'],
+  half: ['نصف يوم', 'Half day'],
+  paid_leave: ['إجازة مدفوعة', 'Paid leave'],
+});
 
-export const SHEET_STATUS_LABEL: Record<string, string> = {
-  draft: 'مسودة',
-  submitted: 'بانتظار الاعتماد',
-  approved: 'معتمد',
-};
+export const SHEET_STATUS_LABEL: Record<string, string> = labels({
+  draft: ['مسودة', 'Draft'],
+  submitted: ['بانتظار الاعتماد', 'Waiting for approval'],
+  approved: ['معتمد', 'Approved'],
+});
 
-export const DAY_NAMES = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const AR_DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const EN_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+/** Day name in the current app language (0 = Sunday). */
+export function dayName(i: number): string {
+  return (isAr() ? AR_DAYS : EN_DAYS)[i] ?? '';
+}
 
-export const ADVANCE_KIND_LABEL: Record<string, string> = {
-  advance: 'سلفة',
-  expense: 'مصروف على حسابه',
-  carry: 'مرحّل من الشهر السابق',
-};
+export const ADVANCE_KIND_LABEL: Record<string, string> = labels({
+  advance: ['سلفة', 'Advance'],
+  expense: ['مصروف على حسابه', 'Expense on his account'],
+  carry: ['مرحّل من الشهر السابق', 'Carried from last month'],
+});
 
-export const ADJ_KIND_LABEL: Record<string, string> = {
-  bonus: 'مكافأة / إضافي',
-  allowance: 'بدل',
-  deduction: 'خصم',
-};
+export const ADJ_KIND_LABEL: Record<string, string> = labels({
+  bonus: ['مكافأة / إضافي', 'Bonus / extra'],
+  allowance: ['بدل', 'Allowance'],
+  deduction: ['خصم', 'Deduction'],
+});
 
-export const PAYROLL_STATUS_LABEL: Record<string, string> = {
-  preview: 'معاينة (لم يُعتمد)',
-  approved: 'معتمد - بانتظار الصرف',
-  paid: 'مصروف',
-};
+export const PAYROLL_STATUS_LABEL: Record<string, string> = labels({
+  preview: ['معاينة (لم يُعتمد)', 'Preview (not approved)'],
+  approved: ['معتمد - بانتظار الصرف', 'Approved - waiting for payment'],
+  paid: ['مصروف', 'Paid'],
+});

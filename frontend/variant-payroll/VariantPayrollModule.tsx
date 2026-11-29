@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useToastStore } from '@/stores/useToastStore';
 import {
   api,
-  DAY_NAMES,
+  dayName,
   fmtMoney,
   isoDay,
   SHEET_STATUS_LABEL,
@@ -28,6 +28,8 @@ import {
 import { AdvancesTab, PayrollTab } from './PayrollTabs';
 import { TasksTab } from './TasksTab';
 import { ReportsTab } from './ReportsTab';
+import { dirOf, tr } from './i18n';
+import { useTranslation } from 'react-i18next';
 
 type Tab = 'attendance' | 'workers' | 'advances' | 'payroll' | 'tasks' | 'reports' | 'settings';
 
@@ -42,7 +44,7 @@ function useRole(): string {
 }
 
 function errToast(e: unknown) {
-  useToastStore.getState().addToast({ type: 'error', title: 'تعذّر الحفظ', message: getErrorMessage(e) });
+  useToastStore.getState().addToast({ type: 'error', title: tr("تعذّر الحفظ", "Could not save"), message: getErrorMessage(e) });
 }
 
 function okToast(title: string) {
@@ -52,6 +54,7 @@ function okToast(title: string) {
 const box = 'rounded-xl border border-border-light bg-surface-primary p-4';
 
 export default function VariantPayrollModule() {
+  useTranslation(); // re-render when the app language changes
   const [params, setParams] = useSearchParams();
   const activeId = useProjectContextStore((s) => s.activeProjectId);
   const setActive = useProjectContextStore((s) => s.setActiveProject);
@@ -84,19 +87,19 @@ export default function VariantPayrollModule() {
   const { data: pending = [] } = useQuery({ queryKey: ['vpay-pending'], queryFn: api.pending, refetchInterval: 120000 });
 
   const tabs: { id: Tab; label: string; show: boolean }[] = [
-    { id: 'attendance', label: 'الحضور اليومي', show: true },
-    { id: 'workers', label: 'العمال', show: true },
-    { id: 'advances', label: 'السلف والمكافآت', show: true },
-    { id: 'payroll', label: 'كشف الرواتب', show: true },
-    { id: 'tasks', label: 'مهام بالقطعة', show: true },
-    { id: 'reports', label: 'التقارير', show: true },
-    { id: 'settings', label: 'الإعدادات', show: isManager },
+    { id: 'attendance', label: tr("الحضور اليومي", "Daily attendance"), show: true },
+    { id: 'workers', label: tr("العمال", "Workers"), show: true },
+    { id: 'advances', label: tr("السلف والمكافآت", "Advances & bonuses"), show: true },
+    { id: 'payroll', label: tr("كشف الرواتب", "Payroll"), show: true },
+    { id: 'tasks', label: tr("مهام بالقطعة", "Piece-rate tasks"), show: true },
+    { id: 'reports', label: tr("التقارير", "Reports"), show: true },
+    { id: 'settings', label: tr("الإعدادات", "Settings"), show: isManager },
   ];
 
   return (
-    <div className="space-y-4" dir="rtl">
+    <div className="space-y-4" dir={dirOf()}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold text-content-primary">الرواتب الشهرية</h1>
+        <h1 className="text-2xl font-bold text-content-primary">{tr("الرواتب الشهرية", "Monthly payroll")}</h1>
         <select
           className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
           value={projectId}
@@ -106,7 +109,7 @@ export default function VariantPayrollModule() {
             setParam('project', e.target.value || null);
           }}
         >
-          <option value="">اختر المشروع…</option>
+          <option value="">{tr("اختر المشروع…", "Choose a project…")}</option>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -122,7 +125,7 @@ export default function VariantPayrollModule() {
               <b>{p.project_name}:</b>{' '}
               {p.missing_dates.length > 0 && (
                 <span>
-                  كشوف حضور ناقصة:{' '}
+                  {tr("كشوف حضور ناقصة:", "Missing attendance sheets:")}{' '}
                   {p.missing_dates.map((d) => (
                     <button
                       key={d}
@@ -140,7 +143,7 @@ export default function VariantPayrollModule() {
               )}
               {p.awaiting_approval.length > 0 && (
                 <span className="ms-2">
-                  بانتظار اعتمادك:{' '}
+                  {tr("بانتظار اعتمادك:", "Waiting for your approval:")}{' '}
                   {p.awaiting_approval.map((d) => (
                     <button
                       key={d}
@@ -180,7 +183,7 @@ export default function VariantPayrollModule() {
       </div>
 
       {!projectId ? (
-        <div className={box}>اختر المشروع من القائمة في الأعلى.</div>
+        <div className={box}>{tr("اختر المشروع من القائمة في الأعلى.", "Choose the project from the list above.")}</div>
       ) : tab === 'attendance' ? (
         <AttendanceTab projectId={projectId} day={day} onDay={(d) => setParam('date', d)} isManager={isManager} />
       ) : tab === 'workers' ? (
@@ -218,7 +221,7 @@ function TemplatePicker({
   if (list.length === 0) return null;
   return (
     <label className="block text-sm">
-      <span className="text-content-secondary">اختر من القوالب (اختياري)</span>
+      <span className="text-content-secondary">{tr("اختر من القوالب (اختياري)", "Pick a template (optional)")}</span>
       <select
         className="mt-1 w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
         value=""
@@ -227,16 +230,16 @@ function TemplatePicker({
           if (t) onPick(t);
         }}
       >
-        <option value="">— قالب —</option>
+        <option value="">{tr("— قالب —", "— template —")}</option>
         {list.map((t) => (
           <option key={t.id} value={t.id}>
             {t.name}
             {t.worker_type === 'daily'
               ? Number(t.daily_rate) > 0
-                ? ` · ${fmtMoney(t.daily_rate)} / يوم`
+                ? tr(` · ${fmtMoney(t.daily_rate)} / يوم`, ` · ${fmtMoney(t.daily_rate)} / day`)
                 : ''
               : Number(t.monthly_salary) > 0
-                ? ` · ${fmtMoney(t.monthly_salary)} / شهر`
+                ? tr(` · ${fmtMoney(t.monthly_salary)} / شهر`, ` · ${fmtMoney(t.monthly_salary)} / month`)
                 : ''}
           </option>
         ))}
@@ -329,7 +332,7 @@ function AttendanceTab({
       }),
     onSuccess: (s, submit) => {
       refresh(s);
-      okToast(submit ? 'تم إرسال الكشف للاعتماد' : 'تم حفظ الكشف');
+      okToast(submit ? tr("تم إرسال الكشف للاعتماد", "Sheet sent for approval") : tr("تم حفظ الكشف", "Sheet saved"));
     },
     onError: errToast,
   });
@@ -337,7 +340,7 @@ function AttendanceTab({
     mutationFn: () => api.approve(projectId, day),
     onSuccess: (s) => {
       refresh(s);
-      okToast('تم اعتماد اليوم');
+      okToast(tr("تم اعتماد اليوم", "Day approved"));
     },
     onError: errToast,
   });
@@ -345,7 +348,7 @@ function AttendanceTab({
     mutationFn: () => api.reopen(projectId, day),
     onSuccess: (s) => {
       refresh(s);
-      okToast('تمت إعادة فتح اليوم');
+      okToast(tr("تمت إعادة فتح اليوم", "Day reopened"));
     },
     onError: errToast,
   });
@@ -371,16 +374,16 @@ function AttendanceTab({
   const dt = new Date(day + 'T12:00:00');
   const editable = sheet?.can_edit ?? true;
   const groups: { title: string; type: WorkerType }[] = [
-    { title: 'عمال اليومية', type: 'daily' },
-    { title: 'شهري بالحضور', type: 'monthly_attendance' },
-    { title: 'شهري ثابت (حاضر تلقائياً)', type: 'monthly_fixed' },
+    { title: tr("عمال اليومية", "Day labourers"), type: 'daily' },
+    { title: tr("شهري بالحضور", "Monthly, by attendance"), type: 'monthly_attendance' },
+    { title: tr("شهري ثابت (حاضر تلقائياً)", "Monthly fixed (always present)"), type: 'monthly_fixed' },
   ];
 
   return (
     <div className="space-y-3">
       <div className={`${box} flex flex-wrap items-center gap-2`}>
         <Button variant="secondary" size="sm" onClick={() => onDay(shiftDay(day, -1))}>
-          اليوم السابق
+          {tr("اليوم السابق", "Previous day")}
         </Button>
         <input
           type="date"
@@ -390,37 +393,37 @@ function AttendanceTab({
           className="rounded-lg border border-border-light bg-surface-primary px-3 py-1.5 text-sm"
         />
         <Button variant="secondary" size="sm" onClick={() => onDay(shiftDay(day, 1))} disabled={day >= isoDay(new Date())}>
-          اليوم التالي
+          {tr("اليوم التالي", "Next day")}
         </Button>
-        <span className="text-sm text-content-secondary">{DAY_NAMES[dt.getDay()]}</span>
+        <span className="text-sm text-content-secondary">{dayName(dt.getDay())}</span>
         {sheet && (
           <Badge variant={sheet.status === 'approved' ? 'success' : sheet.status === 'submitted' ? 'warning' : 'neutral'}>
-            {sheet.saved ? SHEET_STATUS_LABEL[sheet.status] : 'لم يُسجَّل بعد'}
+            {sheet.saved ? SHEET_STATUS_LABEL[sheet.status] : tr("لم يُسجَّل بعد", "Not recorded yet")}
           </Badge>
         )}
         <label className="ms-auto flex items-center gap-1 text-sm">
           <input type="checkbox" checked={quick} onChange={(e) => setQuick(e.target.checked)} />
-          وضع سريع للجوال
+          {tr("وضع سريع للجوال", "Quick phone mode")}
         </label>
       </div>
 
       {sheet && !sheet.is_working_day && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
-          هذا يوم عطلة (الجمعة). لا يلزم تسجيل حضور، لكن يمكنك تسجيل عمل إضافي أو دفعات إن وُجدت.
+          {tr("هذا يوم عطلة (الجمعة). لا يلزم تسجيل حضور، لكن يمكنك تسجيل عمل إضافي أو دفعات إن وُجدت.", "This is a day off (Friday). No attendance is needed, but you can record extra work or payments if any.")}
         </div>
       )}
 
       {isLoading ? (
-        <div className={box}>جارٍ التحميل…</div>
+        <div className={box}>{tr("جارٍ التحميل…", "Loading…")}</div>
       ) : (
         <>
           {quick && lines.length > 0 && (
             <div className={`${box} space-y-2`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="text-sm">
-                  <span className="font-semibold text-green-700">{totals.present} حاضر</span>
+                  <span className="font-semibold text-green-700">{totals.present} {tr("حاضر", "Present")}</span>
                   {' · '}
-                  <span className="font-semibold text-red-600">{totals.absent} غائب</span>
+                  <span className="font-semibold text-red-600">{totals.absent} {tr("غائب", "Absent")}</span>
                 </div>
                 {editable && (
                   <Button
@@ -428,11 +431,11 @@ function AttendanceTab({
                     variant="secondary"
                     onClick={() => setLines((ls) => ls.map((l) => ({ ...l, status: 'present' as LineStatus })))}
                   >
-                    الكل حاضر
+                    {tr("الكل حاضر", "All present")}
                   </Button>
                 )}
               </div>
-              <div className="text-xs text-content-tertiary">اضغط على اسم العامل لتغيير حالته. اضغط «المزيد» لنصف يوم أو إجازة أو مبلغ مدفوع.</div>
+              <div className="text-xs text-content-tertiary">{tr("اضغط على اسم العامل لتغيير حالته. اضغط «المزيد» لنصف يوم أو إجازة أو مبلغ مدفوع.", "Tap a worker’s name to change their status. Tap “More” for half day, leave or money paid.")}</div>
               <div className="space-y-2">
                 {[...lines]
                   .sort((a, b) => (a.worker_type === 'monthly_fixed' ? 1 : 0) - (b.worker_type === 'monthly_fixed' ? 1 : 0))
@@ -457,13 +460,13 @@ function AttendanceTab({
                             <div className="text-xs text-content-secondary">
                               {STATUS_LABEL[l.status]}
                               {l.trade ? ` · ${l.trade}` : ''}
-                              {Number(l.paid_amount) > 0 ? ` · دُفع ${fmtMoney(l.paid_amount)}` : ''}
+                              {Number(l.paid_amount) > 0 ? tr(` · دُفع ${fmtMoney(l.paid_amount)}`, ` · paid ${fmtMoney(l.paid_amount)}`) : ''}
                             </div>
                           </button>
                           <button
                             type="button"
                             disabled={!editable}
-                            aria-label="حاضر"
+                            aria-label={tr("حاضر", "Present")}
                             onClick={() => setLine(l.worker_id, { status: 'present' })}
                             className={`h-12 w-12 rounded-full text-xl font-bold ${present ? 'bg-green-600 text-white' : 'bg-white text-green-700 border border-green-300'}`}
                           >
@@ -472,7 +475,7 @@ function AttendanceTab({
                           <button
                             type="button"
                             disabled={!editable}
-                            aria-label="غائب"
+                            aria-label={tr("غائب", "Absent")}
                             onClick={() => setLine(l.worker_id, { status: 'absent' })}
                             className={`h-12 w-12 rounded-full text-xl font-bold ${absent ? 'bg-red-600 text-white' : 'bg-white text-red-600 border border-red-300'}`}
                           >
@@ -484,7 +487,7 @@ function AttendanceTab({
                           className="text-xs text-content-tertiary underline"
                           onClick={() => setOpenRow(openRow === l.worker_id ? null : l.worker_id)}
                         >
-                          {openRow === l.worker_id ? 'إخفاء' : 'المزيد'}
+                          {openRow === l.worker_id ? tr("إخفاء", "Hide") : tr("المزيد", "More")}
                         </button>
                         {openRow === l.worker_id && (
                           <div className="mt-2 space-y-2">
@@ -503,7 +506,7 @@ function AttendanceTab({
                             </div>
                             {l.worker_type === 'daily' && (
                               <label className="block text-xs text-content-secondary">
-                                أجر اليوم
+                                {tr("أجر اليوم", "Day wage")}
                                 <input
                                   type="number"
                                   inputMode="numeric"
@@ -515,7 +518,7 @@ function AttendanceTab({
                               </label>
                             )}
                             <label className="block text-xs text-content-secondary">
-                              {l.worker_type === 'daily' ? 'دُفع له اليوم' : 'سلفة / مصروف اليوم'}
+                              {l.worker_type === 'daily' ? tr("دُفع له اليوم", "Paid today") : tr("سلفة / مصروف اليوم", "Advance / expense today")}
                               <input
                                 type="number"
                                 inputMode="numeric"
@@ -568,7 +571,7 @@ function AttendanceTab({
                       <div className="flex flex-wrap gap-3">
                         {l.worker_type === 'daily' && (
                           <label className="text-xs text-content-secondary">
-                            أجر اليوم
+                            {tr("أجر اليوم", "Day wage")}
                             <input
                               type="number"
                               min={0}
@@ -581,7 +584,7 @@ function AttendanceTab({
                           </label>
                         )}
                         <label className="text-xs text-content-secondary">
-                          {l.worker_type === 'daily' ? 'دُفع له اليوم' : 'سلفة / مصروف اليوم'}
+                          {l.worker_type === 'daily' ? tr("دُفع له اليوم", "Paid today") : tr("سلفة / مصروف اليوم", "Advance / expense today")}
                           <input
                             type="number"
                             min={0}
@@ -593,7 +596,7 @@ function AttendanceTab({
                           />
                         </label>
                         <input
-                          placeholder="ملاحظة"
+                          placeholder={tr("ملاحظة", "Note")}
                           disabled={!editable}
                           value={l.notes ?? ''}
                           onChange={(e) => setLine(l.worker_id, { notes: e.target.value })}
@@ -608,7 +611,7 @@ function AttendanceTab({
           })}
 
           {lines.length === 0 && (
-            <div className={box}>لا يوجد عمال في هذا المشروع لهذا اليوم. أضف عامل يومية أو أضف العمال من تبويب «العمال».</div>
+            <div className={box}>{tr("لا يوجد عمال في هذا المشروع لهذا اليوم. أضف عامل يومية أو أضف العمال من تبويب «العمال».", "No workers on this project for this day. Add a day labourer, or add workers in the “Workers” tab.")}</div>
           )}
 
           {editable && (
@@ -639,7 +642,7 @@ function AttendanceTab({
                 />
               ) : (
                 <Button variant="secondary" onClick={() => setShowAdd(true)}>
-                  + إضافة عامل يومية لهذا اليوم
+                  {tr("+ إضافة عامل يومية لهذا اليوم", "+ Add a day labourer for this day")}
                 </Button>
               )}
             </div>
@@ -650,20 +653,20 @@ function AttendanceTab({
 <>
             <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
               <div>
-                الحاضرون: <b>{totals.present}</b>
+                {tr("الحاضرون:", "Present:")} <b>{totals.present}</b>
               </div>
               <div>
-                الغائبون: <b>{totals.absent}</b>
+                {tr("الغائبون:", "Absent:")} <b>{totals.absent}</b>
               </div>
               <div>
-                أجور اليومية: <b>{fmtMoney(totals.wages)}</b>
+                {tr("أجور اليومية:", "Day wages:")} <b>{fmtMoney(totals.wages)}</b>
               </div>
               <div>
-                المدفوع اليوم: <b>{fmtMoney(totals.paid)}</b>
+                {tr("المدفوع اليوم:", "Paid today:")} <b>{fmtMoney(totals.paid)}</b>
               </div>
             </div>
             <textarea
-              placeholder="ملاحظات اليوم (اختياري)"
+              placeholder={tr("ملاحظات اليوم (اختياري)", "Notes for the day (optional)")}
               disabled={!editable}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -676,28 +679,28 @@ function AttendanceTab({
               {editable && (
                 <>
                   <Button variant="secondary" onClick={() => save.mutate(false)} disabled={save.isPending}>
-                    حفظ كمسودة
+                    {tr("حفظ كمسودة", "Save as draft")}
                   </Button>
                   <Button variant="primary" onClick={() => save.mutate(true)} disabled={save.isPending || lines.length === 0}>
-                    حفظ وإرسال للاعتماد
+                    {tr("حفظ وإرسال للاعتماد", "Save and send for approval")}
                   </Button>
                 </>
               )}
               {sheet?.can_approve && (
                 <Button variant="primary" onClick={() => approve.mutate()} disabled={approve.isPending}>
-                  اعتماد اليوم
+                  {tr("اعتماد اليوم", "Approve day")}
                 </Button>
               )}
               {sheet?.status === 'approved' && isManager && (
                 <Button variant="ghost" onClick={() => reopen.mutate()} disabled={reopen.isPending}>
-                  إعادة فتح اليوم
+                  {tr("إعادة فتح اليوم", "Reopen day")}
                 </Button>
               )}
             </div>
             {sheet?.submitted_by_name && (
               <div className="text-xs text-content-tertiary">
-                أرسله: {sheet.submitted_by_name}
-                {sheet.approved_by_name ? ` — اعتمده: ${sheet.approved_by_name}` : ''}
+                {tr("أرسله:", "Sent by:")} {sheet.submitted_by_name}
+                {sheet.approved_by_name ? tr(` — اعتمده: ${sheet.approved_by_name}`, ` — approved by: ${sheet.approved_by_name}`) : ''}
               </div>
             )}
           </div>
@@ -734,14 +737,14 @@ function AddDayWorker({
       }),
     onSuccess: (w) => {
       qc.invalidateQueries({ queryKey: ['vpay-workers', projectId] });
-      okToast('تمت إضافة العامل');
+      okToast(tr("تمت إضافة العامل", "Worker added"));
       onDone(w);
     },
     onError: errToast,
   });
   return (
     <div className="space-y-2">
-      <div className="font-semibold">عامل يومية جديد</div>
+      <div className="font-semibold">{tr("عامل يومية جديد", "New day labourer")}</div>
       <TemplatePicker
         onlyDaily
         onPick={(t) => {
@@ -750,20 +753,20 @@ function AddDayWorker({
         }}
       />
       <div className="grid gap-2 sm:grid-cols-4">
-        <Input placeholder="الاسم" value={name} onChange={(e) => setName(e.target.value)} />
-        <Input placeholder="المهنة (نجار، حداد…)" value={trade} onChange={(e) => setTrade(e.target.value)} />
-        <Input placeholder="الأجر اليومي" type="number" value={rate} onChange={(e) => setRate(e.target.value)} />
-        <Input placeholder="الهاتف (اختياري)" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <Input placeholder={tr("الاسم", "Name")} value={name} onChange={(e) => setName(e.target.value)} />
+        <Input placeholder={tr("المهنة (نجار، حداد…)", "Trade (carpenter, steel fixer…)")} value={trade} onChange={(e) => setTrade(e.target.value)} />
+        <Input placeholder={tr("الأجر اليومي", "Daily wage")} type="number" value={rate} onChange={(e) => setRate(e.target.value)} />
+        <Input placeholder={tr("الهاتف (اختياري)", "Phone (optional)")} value={phone} onChange={(e) => setPhone(e.target.value)} />
       </div>
       <div className="text-xs text-content-tertiary">
-        إذا كان العامل مسجلاً من قبل في مشروع آخر، انقله من تبويب «العمال» بدل إضافته مرة ثانية.
+        {tr("إذا كان العامل مسجلاً من قبل في مشروع آخر، انقله من تبويب «العمال» بدل إضافته مرة ثانية.", "If the worker is already on another project, transfer them from the “Workers” tab instead of adding them again.")}
       </div>
       <div className="flex gap-2">
         <Button variant="primary" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>
-          إضافة
+          {tr("إضافة", "Add")}
         </Button>
         <Button variant="ghost" onClick={() => onDone(null)}>
-          إلغاء
+          {tr("إلغاء", "Cancel")}
         </Button>
       </div>
     </div>
@@ -780,17 +783,17 @@ function RecentSheets({ projectId, onDay }: { projectId: string; onDay: (d: stri
   if (data.length === 0) return null;
   return (
     <div className={box}>
-      <div className="mb-2 font-semibold">آخر الكشوف</div>
+      <div className="mb-2 font-semibold">{tr("آخر الكشوف", "Recent sheets")}</div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead className="text-content-tertiary">
             <tr>
-              <th className="p-1 text-start">اليوم</th>
-              <th className="p-1 text-start">الحالة</th>
-              <th className="p-1 text-start">حاضر</th>
-              <th className="p-1 text-start">غائب</th>
-              <th className="p-1 text-start">أجور اليومية</th>
-              <th className="p-1 text-start">المدفوع</th>
+              <th className="p-1 text-start">{tr("اليوم", "Day")}</th>
+              <th className="p-1 text-start">{tr("الحالة", "Status")}</th>
+              <th className="p-1 text-start">{tr("حاضر", "Present")}</th>
+              <th className="p-1 text-start">{tr("غائب", "Absent")}</th>
+              <th className="p-1 text-start">{tr("أجور اليومية", "Day wages")}</th>
+              <th className="p-1 text-start">{tr("المدفوع", "Paid")}</th>
             </tr>
           </thead>
           <tbody>
@@ -874,7 +877,7 @@ function WorkersTab({
     onSuccess: () => {
       invalidate();
       qc.invalidateQueries({ queryKey: ['vpay-leave', projectId] });
-      okToast(editId ? 'تم تعديل العامل' : 'تمت إضافة العامل');
+      okToast(editId ? tr("تم تعديل العامل", "Worker updated") : tr("تمت إضافة العامل", "Worker added"));
       setForm(null);
       setEditId(null);
     },
@@ -885,7 +888,7 @@ function WorkersTab({
     mutationFn: (w: Worker) => api.updateWorker(w.id, { active: !w.active }),
     onSuccess: () => {
       invalidate();
-      okToast('تم التحديث');
+      okToast(tr("تم التحديث", "Updated"));
     },
     onError: errToast,
   });
@@ -900,17 +903,16 @@ function WorkersTab({
             setForm({ ...EMPTY, worker_type: isManager ? 'monthly_attendance' : 'daily' });
           }}
         >
-          + إضافة عامل
+          {tr("+ إضافة عامل", "+ Add worker")}
         </Button>
         <label className="text-sm text-content-secondary">
-          <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> إظهار
-          المتوقفين
+          <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> {tr("إظهار المتوقفين", "Show inactive")}
         </label>
       </div>
 
       {form && (
         <div className={`${box} space-y-2`}>
-          <div className="font-semibold">{editId ? 'تعديل عامل' : 'عامل جديد'}</div>
+          <div className="font-semibold">{editId ? tr("تعديل عامل", "Edit worker") : tr("عامل جديد", "New worker")}</div>
           {!editId && (
             <TemplatePicker
               onlyDaily={!isManager}
@@ -927,7 +929,7 @@ function WorkersTab({
             />
           )}
           <div className="grid gap-2 sm:grid-cols-3">
-            <Input placeholder="الاسم" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <Input placeholder={tr("الاسم", "Name")} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
             <select
               className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
               value={form.worker_type}
@@ -942,25 +944,25 @@ function WorkersTab({
             </select>
             {form.worker_type === 'daily' ? (
               <Input
-                placeholder="الأجر اليومي"
+                placeholder={tr("الأجر اليومي", "Daily wage")}
                 type="number"
                 value={form.daily_rate ?? ''}
                 onChange={(e) => setForm({ ...form, daily_rate: e.target.value })}
               />
             ) : (
               <Input
-                placeholder="الراتب الشهري"
+                placeholder={tr("الراتب الشهري", "Monthly salary")}
                 type="number"
                 value={form.monthly_salary ?? ''}
                 disabled={!isManager}
                 onChange={(e) => setForm({ ...form, monthly_salary: e.target.value })}
               />
             )}
-            <Input placeholder="المهنة" value={form.trade ?? ''} onChange={(e) => setForm({ ...form, trade: e.target.value })} />
-            <Input placeholder="الهاتف" value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <Input placeholder={tr("المهنة", "Trade")} value={form.trade ?? ''} onChange={(e) => setForm({ ...form, trade: e.target.value })} />
+            <Input placeholder={tr("الهاتف", "Phone")} value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
             {(!editId || isManager) && (
               <label className="text-xs text-content-secondary">
-                تاريخ البدء
+                {tr("تاريخ البدء", "Start date")}
                 <input
                   type="date"
                   value={form.start_date ?? ''}
@@ -971,7 +973,7 @@ function WorkersTab({
             )}
             {isManager && form.worker_type !== 'daily' && (
               <label className="text-xs text-content-secondary">
-                رصيد إجازة سابق (أيام)
+                {tr("رصيد إجازة سابق (أيام)", "Earlier leave balance (days)")}
                 <input
                   type="number"
                   value={form.leave_opening ?? ''}
@@ -988,17 +990,17 @@ function WorkersTab({
                 checked={!!form.cnss_enabled}
                 onChange={(e) => setForm({ ...form, cnss_enabled: e.target.checked })}
               />{' '}
-              يُحسب له الضمان الاجتماعي (CNSS)
+              {tr("يُحسب له الضمان الاجتماعي (CNSS)", "Social security (CNSS) applies")}
             </label>
           )}
           {form.worker_type !== 'daily' && Number(form.monthly_salary || 0) > 0 && (
             <div className="text-xs text-content-tertiary">
-              قيمة اليوم = {fmtMoney(Number(form.monthly_salary) / divisor)} (الراتب ÷ {divisor})
+              {tr("قيمة اليوم =", "Day value =")} {fmtMoney(Number(form.monthly_salary) / divisor)} {tr("(الراتب ÷", "(salary ÷")} {divisor})
             </div>
           )}
           <div className="flex gap-2">
             <Button variant="primary" disabled={!form.name.trim() || saveWorker.isPending} onClick={() => saveWorker.mutate(form)}>
-              حفظ
+              {tr("حفظ", "Save")}
             </Button>
             <Button
               variant="ghost"
@@ -1007,7 +1009,7 @@ function WorkersTab({
                 setEditId(null);
               }}
             >
-              إلغاء
+              {tr("إلغاء", "Cancel")}
             </Button>
           </div>
         </div>
@@ -1025,20 +1027,20 @@ function WorkersTab({
       )}
 
       {isLoading ? (
-        <div className={box}>جارٍ التحميل…</div>
+        <div className={box}>{tr("جارٍ التحميل…", "Loading…")}</div>
       ) : workers.length === 0 ? (
-        <div className={box}>لا يوجد عمال في هذا المشروع بعد.</div>
+        <div className={box}>{tr("لا يوجد عمال في هذا المشروع بعد.", "No workers on this project yet.")}</div>
       ) : (
         <div className={`${box} overflow-x-auto`}>
           <table className="w-full text-sm">
             <thead className="text-content-tertiary">
               <tr>
-                <th className="p-2 text-start">الاسم</th>
-                <th className="p-2 text-start">النوع</th>
-                <th className="p-2 text-start">الأجر</th>
+                <th className="p-2 text-start">{tr("الاسم", "Name")}</th>
+                <th className="p-2 text-start">{tr("النوع", "Type")}</th>
+                <th className="p-2 text-start">{tr("الأجر", "Pay")}</th>
                 <th className="p-2 text-start">CNSS</th>
-                <th className="p-2 text-start">منذ</th>
-                <th className="p-2 text-start">رصيد الإجازة</th>
+                <th className="p-2 text-start">{tr("منذ", "Since")}</th>
+                <th className="p-2 text-start">{tr("رصيد الإجازة", "Leave balance")}</th>
                 <th className="p-2"></th>
               </tr>
             </thead>
@@ -1051,17 +1053,17 @@ function WorkersTab({
                   </td>
                   <td className="p-2">{TYPE_LABEL[w.worker_type]}</td>
                   <td className="p-2 whitespace-nowrap">
-                    {w.worker_type === 'daily' ? `${fmtMoney(w.daily_rate)} / يوم` : `${fmtMoney(w.monthly_salary)} / شهر`}
+                    {w.worker_type === 'daily' ? tr(`${fmtMoney(w.daily_rate)} / يوم`, `${fmtMoney(w.daily_rate)} / day`) : tr(`${fmtMoney(w.monthly_salary)} / شهر`, `${fmtMoney(w.monthly_salary)} / month`)}
                   </td>
-                  <td className="p-2">{w.cnss_enabled ? 'نعم' : '—'}</td>
+                  <td className="p-2">{w.cnss_enabled ? tr("نعم", "Yes") : '—'}</td>
                   <td className="p-2 whitespace-nowrap">{w.start_date ?? ''}</td>
                   <td className="p-2 whitespace-nowrap">
                     {(() => {
                       const lv = leaveBy.get(w.id);
                       if (!lv) return '—';
                       return (
-                        <span title={`مكتسب ${Number(lv.earned)} + سابق ${Number(lv.opening)} − مأخوذ ${Number(lv.taken)}`}>
-                          {Number(lv.balance)} يوم
+                        <span title={tr(`مكتسب ${Number(lv.earned)} + سابق ${Number(lv.opening)} − مأخوذ ${Number(lv.taken)}`, `earned ${Number(lv.earned)} + earlier ${Number(lv.opening)} − taken ${Number(lv.taken)}`)}>
+                          {Number(lv.balance)} {tr("يوم", "days")}
                         </span>
                       );
                     })()}
@@ -1086,16 +1088,16 @@ function WorkersTab({
                           });
                         }}
                       >
-                        تعديل
+                        {tr("تعديل", "Edit")}
                       </Button>
                       {isManager && w.active && (
                         <Button size="sm" variant="ghost" onClick={() => setTransferFor(w)}>
-                          نقل لمشروع
+                          {tr("نقل لمشروع", "Transfer")}
                         </Button>
                       )}
                       {isManager && (
                         <Button size="sm" variant="ghost" onClick={() => toggleActive.mutate(w)}>
-                          {w.active ? 'إيقاف' : 'إعادة تفعيل'}
+                          {w.active ? tr("إيقاف", "Deactivate") : tr("إعادة تفعيل", "Reactivate")}
                         </Button>
                       )}
                     </div>
@@ -1117,21 +1119,21 @@ function TransferBox({ worker, projects, onDone }: { worker: Worker; projects: P
   const move = useMutation({
     mutationFn: () => api.transfer(worker.id, { to_project_id: to, transfer_date: date, note: note || undefined }),
     onSuccess: () => {
-      okToast('تم نقل العامل');
+      okToast(tr("تم نقل العامل", "Worker transferred"));
       onDone();
     },
     onError: errToast,
   });
   return (
     <div className={`${box} space-y-2`}>
-      <div className="font-semibold">نقل {worker.name} إلى مشروع آخر</div>
+      <div className="font-semibold">{tr("نقل", "Transfer")} {worker.name} {tr("إلى مشروع آخر", "to another project")}</div>
       <div className="grid gap-2 sm:grid-cols-3">
         <select
           className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
           value={to}
           onChange={(e) => setTo(e.target.value)}
         >
-          <option value="">المشروع الجديد…</option>
+          <option value="">{tr("المشروع الجديد…", "New project…")}</option>
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
@@ -1139,7 +1141,7 @@ function TransferBox({ worker, projects, onDone }: { worker: Worker; projects: P
           ))}
         </select>
         <label className="text-xs text-content-secondary">
-          يبدأ في المشروع الجديد من
+          {tr("يبدأ في المشروع الجديد من", "Starts on the new project on")}
           <input
             type="date"
             value={date}
@@ -1147,17 +1149,17 @@ function TransferBox({ worker, projects, onDone }: { worker: Worker; projects: P
             className="ms-2 rounded-lg border border-border-light px-2 py-1 text-sm"
           />
         </label>
-        <Input placeholder="سبب النقل (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <Input placeholder={tr("سبب النقل (اختياري)", "Reason (optional)")} value={note} onChange={(e) => setNote(e.target.value)} />
       </div>
       <div className="text-xs text-content-tertiary">
-        راتب الشهر يُقسم على المشروعين حسب الأيام التي عمل فيها في كل مشروع.
+        {tr("راتب الشهر يُقسم على المشروعين حسب الأيام التي عمل فيها في كل مشروع.", "The month’s salary is split between the two projects by the days worked on each.")}
       </div>
       <div className="flex gap-2">
         <Button variant="primary" disabled={!to || move.isPending} onClick={() => move.mutate()}>
-          نقل
+          {tr("نقل", "Transfer")}
         </Button>
         <Button variant="ghost" onClick={onDone}>
-          إلغاء
+          {tr("إلغاء", "Cancel")}
         </Button>
       </div>
     </div>
@@ -1176,18 +1178,18 @@ function SettingsTab({ projectId }: { projectId: string }) {
     mutationFn: () => api.saveSettings(projectId, form ?? {}),
     onSuccess: (s) => {
       qc.setQueryData(['vpay-settings', projectId], s);
-      okToast('تم حفظ الإعدادات');
+      okToast(tr("تم حفظ الإعدادات", "Settings saved"));
     },
     onError: errToast,
   });
-  if (!form) return <div className={box}>جارٍ التحميل…</div>;
+  if (!form) return <div className={box}>{tr("جارٍ التحميل…", "Loading…")}</div>;
   const userSelect = (value: string | null, onChange: (v: string | null) => void) => (
     <select
       className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
       value={value ?? ''}
       onChange={(e) => onChange(e.target.value || null)}
     >
-      <option value="">— لا أحد —</option>
+      <option value="">{tr("— لا أحد —", "— nobody —")}</option>
       {users.map((u) => (
         <option key={u.id} value={u.id}>
           {u.full_name} ({u.email})
@@ -1199,15 +1201,15 @@ function SettingsTab({ projectId }: { projectId: string }) {
     <div className={`${box} space-y-4 max-w-2xl`}>
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="text-sm space-y-1">
-          <div>المشرف (الفورمن) — يسجل الحضور ويستلم التذكير</div>
+          <div>{tr("المشرف (الفورمن) — يسجل الحضور ويستلم التذكير", "Foreman — records attendance and gets the reminder")}</div>
           {userSelect(form.foreman_user_id, (v) => setForm({ ...form, foreman_user_id: v }))}
         </label>
         <label className="text-sm space-y-1">
-          <div>المهندس — يعتمد الكشوف والصرف</div>
+          <div>{tr("المهندس — يعتمد الكشوف والصرف", "Engineer — approves sheets and payments")}</div>
           {userSelect(form.approver_user_id, (v) => setForm({ ...form, approver_user_id: v }))}
         </label>
         <label className="text-sm space-y-1">
-          <div>وقت التذكير المسائي</div>
+          <div>{tr("وقت التذكير المسائي", "Evening reminder time")}</div>
           <input
             type="time"
             value={form.reminder_time}
@@ -1216,7 +1218,7 @@ function SettingsTab({ projectId }: { projectId: string }) {
           />
         </label>
         <label className="text-sm space-y-1">
-          <div>وقت التذكير الصباحي (إذا بقي الكشف ناقصاً)</div>
+          <div>{tr("وقت التذكير الصباحي (إذا بقي الكشف ناقصاً)", "Morning reminder time (if the sheet is still missing)")}</div>
           <input
             type="time"
             value={form.morning_reminder_time}
@@ -1225,7 +1227,7 @@ function SettingsTab({ projectId }: { projectId: string }) {
           />
         </label>
         <label className="text-sm space-y-1">
-          <div>عدد أيام الشهر لحساب قيمة اليوم</div>
+          <div>{tr("عدد أيام الشهر لحساب قيمة اليوم", "Days per month for the day value")}</div>
           <input
             type="number"
             min={1}
@@ -1236,7 +1238,7 @@ function SettingsTab({ projectId }: { projectId: string }) {
           />
         </label>
         <label className="text-sm space-y-1">
-          <div>نسبة الضمان الاجتماعي على العامل %</div>
+          <div>{tr("نسبة الضمان الاجتماعي على العامل %", "Social security, worker share %")}</div>
           <input
             type="number"
             step="0.1"
@@ -1247,7 +1249,7 @@ function SettingsTab({ projectId }: { projectId: string }) {
           />
         </label>
         <label className="text-sm space-y-1">
-          <div>نسبة الضمان الاجتماعي على الشركة %</div>
+          <div>{tr("نسبة الضمان الاجتماعي على الشركة %", "Social security, company share %")}</div>
           <input
             type="number"
             step="0.1"
@@ -1258,7 +1260,7 @@ function SettingsTab({ projectId }: { projectId: string }) {
           />
         </label>
         <label className="text-sm space-y-1">
-          <div>أيام الإجازة المكتسبة عن كل شهر عمل</div>
+          <div>{tr("أيام الإجازة المكتسبة عن كل شهر عمل", "Leave days earned per month worked")}</div>
           <input
             type="number"
             step="0.5"
@@ -1274,14 +1276,14 @@ function SettingsTab({ projectId }: { projectId: string }) {
             checked={form.reminder_enabled}
             onChange={(e) => setForm({ ...form, reminder_enabled: e.target.checked })}
           />
-          تفعيل التذكير اليومي
+          {tr("تفعيل التذكير اليومي", "Daily reminder on")}
         </label>
       </div>
       <div className="text-xs text-content-tertiary">
-        العطلة الأسبوعية: الجمعة. التوقيت: جيبوتي. الضمان الاجتماعي يُحسب فقط للعمال المفعّل لهم CNSS — تأكد من النسب الرسمية من CNSS. المشرف والمهندس يجب أن يكونا أعضاء في المشروع حتى يريا هذه الصفحة.
+        {tr("العطلة الأسبوعية: الجمعة. التوقيت: جيبوتي. الضمان الاجتماعي يُحسب فقط للعمال المفعّل لهم CNSS — تأكد من النسب الرسمية من CNSS. المشرف والمهندس يجب أن يكونا أعضاء في المشروع حتى يريا هذه الصفحة.", "Weekly day off: Friday. Time zone: Djibouti. Social security applies only to workers with CNSS turned on — check the official rates with CNSS. The foreman and the engineer must be project members to see this page.")}
       </div>
       <Button variant="primary" onClick={() => save.mutate()} disabled={save.isPending}>
-        حفظ الإعدادات
+        {tr("حفظ الإعدادات", "Save settings")}
       </Button>
       <TemplatesManager />
     </div>
@@ -1315,7 +1317,7 @@ function TemplatesManager() {
     onSuccess: () => {
       refresh();
       setEdit(null);
-      okToast('تم حفظ القالب');
+      okToast(tr("تم حفظ القالب", "Template saved"));
     },
     onError: errToast,
   });
@@ -1323,7 +1325,7 @@ function TemplatesManager() {
     mutationFn: (id: string) => api.deleteTemplate(id),
     onSuccess: () => {
       refresh();
-      okToast('تم حذف القالب');
+      okToast(tr("تم حذف القالب", "Template deleted"));
     },
     onError: errToast,
   });
@@ -1331,19 +1333,19 @@ function TemplatesManager() {
     <div className="space-y-2 border-t border-border-light pt-4">
       <div className="flex items-center justify-between">
         <div>
-          <div className="font-semibold">قوالب العمال</div>
+          <div className="font-semibold">{tr("قوالب العمال", "Worker templates")}</div>
           <div className="text-xs text-content-tertiary">
-            يختار منها المشرف عند إضافة عامل. حدّد الأجر الافتراضي لكل قالب مرة واحدة.
+            {tr("يختار منها المشرف عند إضافة عامل. حدّد الأجر الافتراضي لكل قالب مرة واحدة.", "The foreman picks from these when adding a worker. Set each template’s default pay once.")}
           </div>
         </div>
         <Button size="sm" variant="secondary" onClick={() => setEdit({ id: null, t: { ...EMPTY_TEMPLATE } })}>
-          + قالب جديد
+          {tr("+ قالب جديد", "+ New template")}
         </Button>
       </div>
       {edit && (
         <div className="grid gap-2 rounded-lg bg-surface-secondary p-3 sm:grid-cols-2">
-          <Input placeholder="اسم القالب" value={edit.t.name} onChange={(e) => setEdit({ ...edit, t: { ...edit.t, name: e.target.value } })} />
-          <Input placeholder="المهنة" value={edit.t.trade ?? ''} onChange={(e) => setEdit({ ...edit, t: { ...edit.t, trade: e.target.value } })} />
+          <Input placeholder={tr("اسم القالب", "Template name")} value={edit.t.name} onChange={(e) => setEdit({ ...edit, t: { ...edit.t, name: e.target.value } })} />
+          <Input placeholder={tr("المهنة", "Trade")} value={edit.t.trade ?? ''} onChange={(e) => setEdit({ ...edit, t: { ...edit.t, trade: e.target.value } })} />
           <select
             className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
             value={edit.t.worker_type}
@@ -1357,14 +1359,14 @@ function TemplatesManager() {
           </select>
           {edit.t.worker_type === 'daily' ? (
             <Input
-              placeholder="الأجر اليومي"
+              placeholder={tr("الأجر اليومي", "Daily wage")}
               type="number"
               value={edit.t.daily_rate}
               onChange={(e) => setEdit({ ...edit, t: { ...edit.t, daily_rate: e.target.value || '0' } })}
             />
           ) : (
             <Input
-              placeholder="الراتب الشهري"
+              placeholder={tr("الراتب الشهري", "Monthly salary")}
               type="number"
               value={edit.t.monthly_salary}
               onChange={(e) => setEdit({ ...edit, t: { ...edit.t, monthly_salary: e.target.value || '0' } })}
@@ -1384,14 +1386,14 @@ function TemplatesManager() {
               checked={edit.t.active}
               onChange={(e) => setEdit({ ...edit, t: { ...edit.t, active: e.target.checked } })}
             />{' '}
-            ظاهر في القائمة
+            {tr("ظاهر في القائمة", "Shown in the list")}
           </label>
           <div className="flex gap-2 sm:col-span-2">
             <Button variant="primary" size="sm" disabled={!edit.t.name.trim() || save.isPending} onClick={() => save.mutate(edit)}>
-              حفظ
+              {tr("حفظ", "Save")}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => setEdit(null)}>
-              إلغاء
+              {tr("إلغاء", "Cancel")}
             </Button>
           </div>
         </div>
@@ -1400,9 +1402,9 @@ function TemplatesManager() {
         <table className="w-full text-sm">
           <thead className="text-content-tertiary">
             <tr>
-              <th className="p-1 text-start">القالب</th>
-              <th className="p-1 text-start">النوع</th>
-              <th className="p-1 text-start">الأجر الافتراضي</th>
+              <th className="p-1 text-start">{tr("القالب", "Template")}</th>
+              <th className="p-1 text-start">{tr("النوع", "Type")}</th>
+              <th className="p-1 text-start">{tr("الأجر الافتراضي", "Default pay")}</th>
               <th className="p-1"></th>
             </tr>
           </thead>
@@ -1414,11 +1416,11 @@ function TemplatesManager() {
                 <td className="p-1">
                   {t.worker_type === 'daily'
                     ? Number(t.daily_rate) > 0
-                      ? `${fmtMoney(t.daily_rate)} / يوم`
-                      : 'غير محدد'
+                      ? tr(`${fmtMoney(t.daily_rate)} / يوم`, `${fmtMoney(t.daily_rate)} / day`)
+                      : tr("غير محدد", "Not set")
                     : Number(t.monthly_salary) > 0
-                      ? `${fmtMoney(t.monthly_salary)} / شهر`
-                      : 'غير محدد'}
+                      ? tr(`${fmtMoney(t.monthly_salary)} / شهر`, `${fmtMoney(t.monthly_salary)} / month`)
+                      : tr("غير محدد", "Not set")}
                 </td>
                 <td className="p-1 whitespace-nowrap">
                   <Button
@@ -1440,10 +1442,10 @@ function TemplatesManager() {
                       })
                     }
                   >
-                    تعديل
+                    {tr("تعديل", "Edit")}
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => remove.mutate(t.id)}>
-                    حذف
+                    {tr("حذف", "Delete")}
                   </Button>
                 </td>
               </tr>

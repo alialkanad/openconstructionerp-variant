@@ -81,6 +81,7 @@ from app.modules.variant_payroll.schemas import (
     WorkerOut,
     WorkerUpdate,
 )
+from app.modules.variant_payroll.i18n_errors import LocalizedRoute
 from app.modules.variant_payroll.payrun import PayRunService
 from app.modules.variant_payroll.schemas import (
     BoqItemOut,
@@ -98,7 +99,7 @@ from app.modules.variant_payroll.reports import ReportService
 from app.modules.variant_payroll.schemas import LeaveOut, LoanIn, LoanOut
 from app.modules.variant_payroll.service import PayrollService, TemplateService
 
-router = APIRouter(tags=["Variant Monthly Payroll"])
+router = APIRouter(tags=["Variant Monthly Payroll"], route_class=LocalizedRoute)
 
 READ = [Depends(RequirePermission("variant_payroll.read"))]
 ATTEND = [Depends(RequirePermission("variant_payroll.attendance"))]
