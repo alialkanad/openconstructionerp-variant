@@ -28,6 +28,7 @@ class SettingsIn(BaseModel):
     currency_code: str = Field(default="DJF", max_length=10)
     cnss_employee_rate: Decimal = Field(default=Decimal("4"), ge=0, le=100)
     cnss_employer_rate: Decimal = Field(default=Decimal("10.7"), ge=0, le=100)
+    leave_days_per_month: Decimal = Field(default=Decimal("2.5"), ge=0, le=31)
 
     @field_validator("reminder_time", "morning_reminder_time")
     @classmethod
@@ -63,6 +64,7 @@ class WorkerCreate(BaseModel):
     cnss_enabled: bool = False
     start_date: date | None = None
     notes: str | None = None
+    leave_opening: Decimal = Field(default=Decimal("0"), ge=-365, le=365)
     # Link an existing finance contact instead of creating one.
     contact_id: uuid.UUID | None = None
 
@@ -76,8 +78,10 @@ class WorkerUpdate(BaseModel):
     trade: str | None = None
     cnss_enabled: bool | None = None
     active: bool | None = None
+    start_date: date | None = None
     end_date: date | None = None
     notes: str | None = None
+    leave_opening: Decimal | None = Field(default=None, ge=-365, le=365)
 
 
 class WorkerOut(BaseModel):
@@ -97,6 +101,7 @@ class WorkerOut(BaseModel):
     start_date: date | None
     end_date: date | None
     notes: str | None
+    leave_opening: Decimal = Decimal("0")
     created_at: datetime
 
 
@@ -313,6 +318,7 @@ class PayLineOut(BaseModel):
     advances: Decimal
     due: Decimal
     carry_over: Decimal
+    loan_installment: Decimal = Decimal("0")
     invoice_id: uuid.UUID | None = None
     paid: bool = False
     paid_date: date | None = None
@@ -457,3 +463,53 @@ class BoqItemOut(BaseModel):
     unit: str
     quantity: str
     boq_name: str
+
+
+# ── phase 5: loans and leave ────────────────────────────────────────────────
+
+
+class LoanIn(BaseModel):
+    worker_id: uuid.UUID
+    loan_date: date
+    amount: Decimal = Field(gt=0)
+    installment: Decimal = Field(gt=0)
+    start_month: str = Field(pattern=r"^\d{4}-\d{2}$")
+    note: str | None = None
+
+
+class LoanRepaymentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    month: str
+    amount: Decimal
+
+
+class LoanOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    worker_id: uuid.UUID
+    worker_name: str = ""
+    project_id: uuid.UUID
+    loan_date: date
+    amount: Decimal
+    installment: Decimal
+    start_month: str
+    note: str | None
+    repaid: Decimal = Decimal("0")
+    remaining: Decimal = Decimal("0")
+    months_left: int = 0
+    repayments: list[LoanRepaymentOut] = []
+    created_at: datetime
+
+
+class LeaveOut(BaseModel):
+    worker_id: uuid.UUID
+    worker_name: str
+    worker_type: str
+    since: date | None
+    months_worked: int
+    earned: Decimal
+    opening: Decimal
+    taken: Decimal
+    balance: Decimal

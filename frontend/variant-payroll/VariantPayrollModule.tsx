@@ -27,8 +27,9 @@ import {
 } from './api';
 import { AdvancesTab, PayrollTab } from './PayrollTabs';
 import { TasksTab } from './TasksTab';
+import { ReportsTab } from './ReportsTab';
 
-type Tab = 'attendance' | 'workers' | 'advances' | 'payroll' | 'tasks' | 'settings';
+type Tab = 'attendance' | 'workers' | 'advances' | 'payroll' | 'tasks' | 'reports' | 'settings';
 
 interface ProjectRow {
   id: string;
@@ -88,6 +89,7 @@ export default function VariantPayrollModule() {
     { id: 'advances', label: 'السلف والمكافآت', show: true },
     { id: 'payroll', label: 'كشف الرواتب', show: true },
     { id: 'tasks', label: 'مهام بالقطعة', show: true },
+    { id: 'reports', label: 'التقارير', show: true },
     { id: 'settings', label: 'الإعدادات', show: isManager },
   ];
 
@@ -187,6 +189,8 @@ export default function VariantPayrollModule() {
         <AdvancesTab projectId={projectId} isManager={isManager} />
       ) : tab === 'payroll' || tab === ('month' as Tab) ? (
         <PayrollTab projectId={projectId} isManager={isManager} />
+      ) : tab === 'reports' ? (
+        <ReportsTab projectId={projectId} />
       ) : tab === 'tasks' ? (
         <TasksTab
           projectId={projectId}
@@ -277,6 +281,24 @@ function AttendanceTab({
   const [lines, setLines] = useState<SheetLine[]>([]);
   const [notes, setNotes] = useState('');
   const [showAdd, setShowAdd] = useState(false);
+  const [quick, setQuickState] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem('vpay-quick');
+      if (v !== null) return v === '1';
+    } catch {
+      /* storage blocked */
+    }
+    return typeof window !== 'undefined' && window.innerWidth < 640;
+  });
+  const setQuick = (v: boolean) => {
+    setQuickState(v);
+    try {
+      localStorage.setItem('vpay-quick', v ? '1' : '0');
+    } catch {
+      /* storage blocked */
+    }
+  };
+  const [openRow, setOpenRow] = useState<string | null>(null);
 
   useEffect(() => {
     if (sheet) {
@@ -376,6 +398,10 @@ function AttendanceTab({
             {sheet.saved ? SHEET_STATUS_LABEL[sheet.status] : 'لم يُسجَّل بعد'}
           </Badge>
         )}
+        <label className="ms-auto flex items-center gap-1 text-sm">
+          <input type="checkbox" checked={quick} onChange={(e) => setQuick(e.target.checked)} />
+          وضع سريع للجوال
+        </label>
       </div>
 
       {sheet && !sheet.is_working_day && (
@@ -388,7 +414,127 @@ function AttendanceTab({
         <div className={box}>جارٍ التحميل…</div>
       ) : (
         <>
-          {groups.map((g) => {
+          {quick && lines.length > 0 && (
+            <div className={`${box} space-y-2`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-sm">
+                  <span className="font-semibold text-green-700">{totals.present} حاضر</span>
+                  {' · '}
+                  <span className="font-semibold text-red-600">{totals.absent} غائب</span>
+                </div>
+                {editable && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => setLines((ls) => ls.map((l) => ({ ...l, status: 'present' as LineStatus })))}
+                  >
+                    الكل حاضر
+                  </Button>
+                )}
+              </div>
+              <div className="text-xs text-content-tertiary">اضغط على اسم العامل لتغيير حالته. اضغط «المزيد» لنصف يوم أو إجازة أو مبلغ مدفوع.</div>
+              <div className="space-y-2">
+                {[...lines]
+                  .sort((a, b) => (a.worker_type === 'monthly_fixed' ? 1 : 0) - (b.worker_type === 'monthly_fixed' ? 1 : 0))
+                  .map((l) => {
+                    const present = l.status === 'present';
+                    const absent = l.status === 'absent';
+                    const tone = present
+                      ? 'border-green-400 bg-green-50'
+                      : absent
+                        ? 'border-red-400 bg-red-50'
+                        : 'border-amber-400 bg-amber-50';
+                    return (
+                      <div key={l.worker_id} className={`rounded-xl border-2 p-2 ${tone}`}>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={!editable}
+                            className="flex-1 py-2 text-start"
+                            onClick={() => setLine(l.worker_id, { status: present ? 'absent' : 'present' })}
+                          >
+                            <div className="text-base font-semibold">{l.worker_name}</div>
+                            <div className="text-xs text-content-secondary">
+                              {STATUS_LABEL[l.status]}
+                              {l.trade ? ` · ${l.trade}` : ''}
+                              {Number(l.paid_amount) > 0 ? ` · دُفع ${fmtMoney(l.paid_amount)}` : ''}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!editable}
+                            aria-label="حاضر"
+                            onClick={() => setLine(l.worker_id, { status: 'present' })}
+                            className={`h-12 w-12 rounded-full text-xl font-bold ${present ? 'bg-green-600 text-white' : 'bg-white text-green-700 border border-green-300'}`}
+                          >
+                            ✓
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!editable}
+                            aria-label="غائب"
+                            onClick={() => setLine(l.worker_id, { status: 'absent' })}
+                            className={`h-12 w-12 rounded-full text-xl font-bold ${absent ? 'bg-red-600 text-white' : 'bg-white text-red-600 border border-red-300'}`}
+                          >
+                            ✗
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          className="text-xs text-content-tertiary underline"
+                          onClick={() => setOpenRow(openRow === l.worker_id ? null : l.worker_id)}
+                        >
+                          {openRow === l.worker_id ? 'إخفاء' : 'المزيد'}
+                        </button>
+                        {openRow === l.worker_id && (
+                          <div className="mt-2 space-y-2">
+                            <div className="flex flex-wrap gap-1">
+                              {STATUS_ORDER.map((s) => (
+                                <button
+                                  key={s}
+                                  type="button"
+                                  disabled={!editable}
+                                  onClick={() => setLine(l.worker_id, { status: s })}
+                                  className={`rounded-full border px-3 py-2 text-sm ${l.status === s ? STATUS_STYLE[s] : 'bg-white text-content-secondary border-border-light'}`}
+                                >
+                                  {STATUS_LABEL[s]}
+                                </button>
+                              ))}
+                            </div>
+                            {l.worker_type === 'daily' && (
+                              <label className="block text-xs text-content-secondary">
+                                أجر اليوم
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  disabled={!editable}
+                                  value={l.day_wage}
+                                  onChange={(e) => setLine(l.worker_id, { day_wage: e.target.value })}
+                                  className="mt-1 w-full rounded-lg border border-border-light px-3 py-2 text-base"
+                                />
+                              </label>
+                            )}
+                            <label className="block text-xs text-content-secondary">
+                              {l.worker_type === 'daily' ? 'دُفع له اليوم' : 'سلفة / مصروف اليوم'}
+                              <input
+                                type="number"
+                                inputMode="numeric"
+                                disabled={!editable}
+                                value={l.paid_amount}
+                                onChange={(e) => setLine(l.worker_id, { paid_amount: e.target.value })}
+                                className="mt-1 w-full rounded-lg border border-border-light px-3 py-2 text-base"
+                              />
+                            </label>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {!quick && groups.map((g) => {
             const rows = lines.filter((l) => l.worker_type === g.type);
             if (rows.length === 0) return null;
             return (
@@ -499,7 +645,9 @@ function AttendanceTab({
             </div>
           )}
 
-          <div className={`${box} space-y-3`}>
+          <div className={`${box} space-y-3 ${quick ? 'sticky bottom-16 z-10 shadow-lg' : ''}`}>
+{!quick && (
+<>
             <div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
               <div>
                 الحاضرون: <b>{totals.present}</b>
@@ -522,6 +670,8 @@ function AttendanceTab({
               className="w-full rounded-lg border border-border-light px-3 py-2 text-sm"
               rows={2}
             />
+</>
+)}
             <div className="flex flex-wrap gap-2">
               {editable && (
                 <>
@@ -694,6 +844,8 @@ function WorkersTab({
   const { data: settings } = useQuery({ queryKey: ['vpay-settings', projectId], queryFn: () => api.settings(projectId) });
   const divisor = settings?.day_divisor || 26;
   const [transferFor, setTransferFor] = useState<Worker | null>(null);
+  const { data: leave = [] } = useQuery({ queryKey: ['vpay-leave', projectId], queryFn: () => api.leave(projectId) });
+  const leaveBy = new Map(leave.map((l) => [l.worker_id, l]));
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['vpay-workers', projectId] });
@@ -710,11 +862,18 @@ function WorkersTab({
         trade: f.trade || null,
         phone: f.phone || null,
         start_date: f.start_date || null,
+        leave_opening: f.leave_opening || '0',
       };
+      if (editId && !isManager) {
+        // A foreman edits day labour only; pay terms and dates stay with management.
+        delete body.start_date;
+        delete body.leave_opening;
+      }
       return editId ? api.updateWorker(editId, body) : api.createWorker(projectId, body);
     },
     onSuccess: () => {
       invalidate();
+      qc.invalidateQueries({ queryKey: ['vpay-leave', projectId] });
       okToast(editId ? 'تم تعديل العامل' : 'تمت إضافة العامل');
       setForm(null);
       setEditId(null);
@@ -799,7 +958,7 @@ function WorkersTab({
             )}
             <Input placeholder="المهنة" value={form.trade ?? ''} onChange={(e) => setForm({ ...form, trade: e.target.value })} />
             <Input placeholder="الهاتف" value={form.phone ?? ''} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            {!editId && (
+            {(!editId || isManager) && (
               <label className="text-xs text-content-secondary">
                 تاريخ البدء
                 <input
@@ -807,6 +966,17 @@ function WorkersTab({
                   value={form.start_date ?? ''}
                   onChange={(e) => setForm({ ...form, start_date: e.target.value })}
                   className="ms-2 rounded-lg border border-border-light px-2 py-1 text-sm"
+                />
+              </label>
+            )}
+            {isManager && form.worker_type !== 'daily' && (
+              <label className="text-xs text-content-secondary">
+                رصيد إجازة سابق (أيام)
+                <input
+                  type="number"
+                  value={form.leave_opening ?? ''}
+                  onChange={(e) => setForm({ ...form, leave_opening: e.target.value })}
+                  className="ms-2 w-20 rounded-lg border border-border-light px-2 py-1 text-sm"
                 />
               </label>
             )}
@@ -868,6 +1038,7 @@ function WorkersTab({
                 <th className="p-2 text-start">الأجر</th>
                 <th className="p-2 text-start">CNSS</th>
                 <th className="p-2 text-start">منذ</th>
+                <th className="p-2 text-start">رصيد الإجازة</th>
                 <th className="p-2"></th>
               </tr>
             </thead>
@@ -884,6 +1055,17 @@ function WorkersTab({
                   </td>
                   <td className="p-2">{w.cnss_enabled ? 'نعم' : '—'}</td>
                   <td className="p-2 whitespace-nowrap">{w.start_date ?? ''}</td>
+                  <td className="p-2 whitespace-nowrap">
+                    {(() => {
+                      const lv = leaveBy.get(w.id);
+                      if (!lv) return '—';
+                      return (
+                        <span title={`مكتسب ${Number(lv.earned)} + سابق ${Number(lv.opening)} − مأخوذ ${Number(lv.taken)}`}>
+                          {Number(lv.balance)} يوم
+                        </span>
+                      );
+                    })()}
+                  </td>
                   <td className="p-2">
                     <div className="flex flex-wrap gap-1">
                       <Button
@@ -899,6 +1081,8 @@ function WorkersTab({
                             trade: w.trade,
                             phone: w.phone,
                             cnss_enabled: w.cnss_enabled,
+                            start_date: w.start_date,
+                            leave_opening: w.leave_opening,
                           });
                         }}
                       >
@@ -1070,6 +1254,17 @@ function SettingsTab({ projectId }: { projectId: string }) {
             min={0}
             value={form.cnss_employer_rate}
             onChange={(e) => setForm({ ...form, cnss_employer_rate: e.target.value })}
+            className="w-full rounded-lg border border-border-light px-3 py-2 text-sm"
+          />
+        </label>
+        <label className="text-sm space-y-1">
+          <div>أيام الإجازة المكتسبة عن كل شهر عمل</div>
+          <input
+            type="number"
+            step="0.5"
+            min={0}
+            value={form.leave_days_per_month ?? '2.5'}
+            onChange={(e) => setForm({ ...form, leave_days_per_month: e.target.value })}
             className="w-full rounded-lg border border-border-light px-3 py-2 text-sm"
           />
         </label>

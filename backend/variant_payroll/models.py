@@ -73,6 +73,10 @@ class PayrollSettings(Base):
     cnss_employer_rate: Mapped[Decimal] = mapped_column(
         Numeric(6, 3), nullable=False, default=Decimal("10.7"), server_default="10.7"
     )
+    # Paid leave earned per month worked (Djibouti practice: 2.5 days = 30 days a year).
+    leave_days_per_month: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2), nullable=False, default=Decimal("2.5"), server_default="2.5"
+    )
 
 
 class Worker(Base):
@@ -104,6 +108,10 @@ class Worker(Base):
     end_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Leave days carried in from before the worker was entered here (or a correction).
+    leave_opening: Mapped[Decimal] = mapped_column(
+        Numeric(6, 1), nullable=False, default=Decimal("0"), server_default="0"
+    )
 
 
 class Assignment(Base):
@@ -305,6 +313,9 @@ class PayLine(Base):
     advances: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
     due: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
     carry_over: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"))
+    loan_installment: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0"
+    )
     invoice_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     paid: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     paid_date: Mapped[date | None] = mapped_column(Date, nullable=True)
@@ -385,3 +396,46 @@ class TaskClaim(Base):
     paid_date: Mapped[date | None] = mapped_column(Date, nullable=True)
 
     task: Mapped[PieceTask] = relationship(back_populates="claims")
+
+
+# ── phase 5: loans repaid by monthly installments ────────────────────────────
+
+
+class Loan(Base):
+    """Money lent to a worker, taken back from the salary a set amount each month."""
+
+    __tablename__ = "oe_vpay_loan"
+
+    worker_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_worker.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
+    loan_date: Mapped[date] = mapped_column(Date, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    installment: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    start_month: Mapped[str] = mapped_column(String(7), nullable=False)  # first month deducted, YYYY-MM
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    repayments: Mapped[list["LoanRepayment"]] = relationship(
+        back_populates="loan", cascade="all, delete-orphan", lazy="selectin", order_by="LoanRepayment.month"
+    )
+
+
+class LoanRepayment(Base):
+    """One installment taken from a closed month's salary."""
+
+    __tablename__ = "oe_vpay_loan_repayment"
+    __table_args__ = (UniqueConstraint("loan_id", "month", name="uq_vpay_loan_month"),)
+
+    loan_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_loan.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    worker_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
+    month: Mapped[str] = mapped_column(String(7), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    payrun_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_payrun.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+
+    loan: Mapped[Loan] = relationship(back_populates="repayments")

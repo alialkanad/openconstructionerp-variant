@@ -243,6 +243,16 @@ class PayRunService:
                 cnss_employer_rate=settings.cnss_employer_rate,
             )
             lines.append(self._line(wid, w.name, w.worker_type, ZERO, 0, ZERO, ps))
+        # Loan installments: taken from what is still due, never below zero.
+        from app.modules.variant_payroll.loans import cap_plan, loan_plan
+
+        plan = await loan_plan(self.session, project_id, month, {ln.worker_id for ln in lines})
+        for ln in lines:
+            items = cap_plan(plan.get(ln.worker_id, []), ln.due)
+            take = pm.money(sum((a for _, a in items), ZERO))
+            if take > 0:
+                ln.loan_installment = take
+                ln.due = pm.money(ln.due - take)
         lines.sort(key=lambda x: (x.worker_type, x.worker_name))
         return lines, mo.missing_sheets
 
@@ -272,7 +282,7 @@ class PayRunService:
     @staticmethod
     def _totals(lines: list[PayLineOut]) -> dict[str, Decimal]:
         keys = ["earned", "bonus", "allowance", "deduction", "gross", "cnss_employee", "cnss_employer",
-                "net_pay", "cash_paid", "advances", "due", "carry_over"]
+                "net_pay", "cash_paid", "advances", "due", "carry_over", "loan_installment"]
         return {k: pm.money(sum((getattr(ln, k) for ln in lines), ZERO)) for k in keys}
 
     async def payroll(self, project_id: uuid.UUID, month: str, user_id: str, role: str) -> PayrollOut:
@@ -322,7 +332,7 @@ class PayRunService:
         for ln in lines:
             ln.cash_paid = pm.money(cash.get(ln.worker_id, ZERO))
             already = ln.net_pay - ln.due + ln.carry_over
-            ln.advances = pm.money(already - ln.cash_paid)
+            ln.advances = pm.money(already - ln.cash_paid - ln.loan_installment)
         return lines
 
     # ── approve (close the month) ───────────────────────────────────────────
@@ -371,6 +381,7 @@ class PayRunService:
                     + (f" - خصم {ln.deduction}" if ln.deduction else "")
                     + (f" - ضمان اجتماعي {ln.cnss_employee}" if ln.cnss_employee else "")
                     + f" = الصافي {ln.net_pay}. أيام الحضور {ln.days_present}، الغياب {ln.days_absent}."
+                + (f" منه قسط قرض {ln.loan_installment}." if ln.loan_installment else "")
                 )
                 inv = await fin.create_invoice(
                     InvoiceCreate(
@@ -416,6 +427,11 @@ class PayRunService:
                         source_run_id=run.id,
                     )
                 )
+        loans = {ln.worker_id: ln.loan_installment for ln in lines if ln.loan_installment > 0}
+        if loans:
+            from app.modules.variant_payroll.loans import LoanService
+
+            await LoanService(self.session).record_repayments(run.id, project_id, month, loans)
         # Consume this month's advances (and carried ones).
         adv = (
             await self.session.execute(
@@ -509,7 +525,7 @@ class PayRunService:
                             payment_date=min(end, data.payment_date).isoformat(),
                             amount=str(already),
                             currency_code=settings.currency_code,
-                            reference=f"سلف ومدفوعات خلال شهر {month}",
+                            reference=f"سلف وأقساط قروض ومدفوعات خلال شهر {month}",
                         ),
                         actor_id=user_id,
                     )
@@ -556,6 +572,11 @@ class PayRunService:
         await self.session.execute(
             delete(Advance).where(Advance.source_run_id == run.id, Advance.payrun_id.is_(None))
         )
+        from app.modules.variant_payroll.models import LoanRepayment
+
+        await self.session.execute(delete(LoanRepayment).where(LoanRepayment.payrun_id == run.id))
+        self.session.expire_all()
+        run = await self._closed(project_id, month)
         res = await self.session.execute(select(Advance).where(Advance.payrun_id == run.id))
         for a in res.scalars().all():
             a.payrun_id = None

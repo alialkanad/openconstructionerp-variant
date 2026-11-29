@@ -72,6 +72,7 @@ class PayrollService:
             currency_code=row.currency_code,
             cnss_employee_rate=row.cnss_employee_rate,
             cnss_employer_rate=row.cnss_employer_rate,
+            leave_days_per_month=row.leave_days_per_month,
         )
 
     async def save_settings(self, project_id: uuid.UUID, data: SettingsIn) -> SettingsOut:
@@ -138,6 +139,7 @@ class PayrollService:
             cnss_enabled=data.cnss_enabled,
             start_date=start,
             notes=data.notes,
+            leave_opening=data.leave_opening,
             contact_id=contact_id,
             project_id=project_id,
             active=True,
@@ -151,12 +153,28 @@ class PayrollService:
 
     async def update_worker(self, worker: Worker, data: WorkerUpdate, role: str) -> Worker:
         patch = data.model_dump(exclude_unset=True)
-        money_fields = {"monthly_salary", "worker_type", "cnss_enabled", "active", "end_date"}
+        if patch.get("start_date", 1) is None:
+            patch.pop("start_date")  # never clear the start date
+        if patch.get("leave_opening", 1) is None:
+            patch.pop("leave_opening")
+        money_fields = {"monthly_salary", "worker_type", "cnss_enabled", "active", "end_date", "start_date",
+                        "leave_opening"}
         if role not in MANAGER_ROLES and money_fields & set(patch):
             if not (set(patch) <= {"daily_rate", "phone", "trade", "notes", "name"} and worker.worker_type == "daily"):
                 raise HTTPException(status.HTTP_403_FORBIDDEN, "تعديل الراتب للمدير فقط")
         for k, v in patch.items():
             setattr(worker, k, v)
+        if patch.get("start_date"):
+            # The first assignment on the books starts on the start date.
+            first = (
+                await self.session.execute(
+                    select(Assignment).where(Assignment.worker_id == worker.id).order_by(Assignment.from_date).limit(1)
+                )
+            ).scalar_one_or_none()
+            if first is not None:
+                if first.to_date and patch["start_date"] > first.to_date:
+                    raise HTTPException(422, "تاريخ البدء بعد نهاية أول تعيين للعامل")
+                first.from_date = patch["start_date"]
         if patch.get("active") is False and worker.end_date is None:
             worker.end_date = date.today()
         if patch.get("active") is False or "end_date" in patch:

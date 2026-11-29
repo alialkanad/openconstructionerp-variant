@@ -19,6 +19,12 @@
     GET  /templates                               worker templates to pick from (seeded on first read)
     POST /templates  PUT/DELETE /templates/{id}   manage templates (manage)
 
+  Phase 5 (reports, loans and leave):
+    GET        /projects/{pid}/labor-cost?start=&end=       labor cost by month vs budget
+    GET        /labor-cost/overview?start=&end=             the same, one line per project
+    GET/POST   /projects/{pid}/loans                        loans repaid by monthly installments
+    DELETE     /projects/{pid}/loans/{lid}                  only before any installment was taken
+    GET        /projects/{pid}/leave                        paid-leave balance of monthly staff
   Phase 4 (piece-rate tasks, paid outside the monthly payroll):
     GET/POST   /projects/{pid}/tasks                        list (with totals) / create
     GET/PATCH/DELETE /projects/{pid}/tasks/{tid}
@@ -87,6 +93,9 @@ from app.modules.variant_payroll.schemas import (
     TaskUpdate,
 )
 from app.modules.variant_payroll.tasks import TaskService
+from app.modules.variant_payroll.loans import LoanService
+from app.modules.variant_payroll.reports import ReportService
+from app.modules.variant_payroll.schemas import LeaveOut, LoanIn, LoanOut
 from app.modules.variant_payroll.service import PayrollService, TemplateService
 
 router = APIRouter(tags=["Variant Monthly Payroll"])
@@ -579,3 +588,85 @@ async def boq_items(
 ) -> list[BoqItemOut]:
     await verify_project_access(project_id, user_id, session)
     return await TaskService(session).boq_items(project_id, q)
+
+
+# ── phase 5: loans and leave ────────────────────────────────────────────────
+
+
+@router.get("/projects/{project_id}/loans", response_model=list[LoanOut], dependencies=READ)
+async def list_loans(project_id: uuid.UUID, user_id: CurrentUserId, session: SessionDep) -> list[LoanOut]:
+    await verify_project_access(project_id, user_id, session)
+    return await LoanService(session).list(project_id)
+
+
+@router.post("/projects/{project_id}/loans", response_model=LoanOut, status_code=201, dependencies=ATTEND)
+async def create_loan(
+    project_id: uuid.UUID, data: LoanIn, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> LoanOut:
+    await verify_project_access(project_id, user_id, session)
+    out = await LoanService(session).create(project_id, data, user_id, _role(payload))
+    await session.commit()
+    return out
+
+
+@router.delete("/projects/{project_id}/loans/{loan_id}", status_code=204, dependencies=ATTEND)
+async def delete_loan(
+    project_id: uuid.UUID, loan_id: uuid.UUID, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> None:
+    await verify_project_access(project_id, user_id, session)
+    await LoanService(session).delete(project_id, loan_id, user_id, _role(payload))
+    await session.commit()
+
+
+@router.get("/projects/{project_id}/leave", response_model=list[LeaveOut], dependencies=READ)
+async def leave_balances(project_id: uuid.UUID, user_id: CurrentUserId, session: SessionDep) -> list[LeaveOut]:
+    await verify_project_access(project_id, user_id, session)
+    return await LoanService(session).leave(project_id)
+
+
+_YM = r"^\d{4}-\d{2}$"
+
+
+@router.get("/projects/{project_id}/labor-cost", dependencies=READ)
+async def labor_cost(
+    project_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    start: str = Query(pattern=_YM),
+    end: str = Query(pattern=_YM),
+) -> dict:
+    await verify_project_access(project_id, user_id, session)
+    if end < start:
+        raise HTTPException(422, "نهاية الفترة قبل بدايتها")
+    return await ReportService(session).project(project_id, start, end, user_id, _role(payload))
+
+
+@router.get("/labor-cost/overview", dependencies=READ)
+async def labor_cost_overview(
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    start: str = Query(pattern=_YM),
+    end: str = Query(pattern=_YM),
+) -> list[dict]:
+    from app.modules.projects.models import Project
+    from app.modules.variant_payroll.models import PieceTask, Worker
+
+    if end < start:
+        raise HTTPException(422, "نهاية الفترة قبل بدايتها")
+    with_staff = set(
+        (await session.execute(select(Worker.project_id).where(Worker.project_id.is_not(None)).distinct())).scalars()
+    ) | set((await session.execute(select(PieceTask.project_id).distinct())).scalars())
+    out = []
+    for pid in with_staff:
+        try:
+            await verify_project_access(pid, user_id, session)
+        except HTTPException:
+            continue
+        if await session.get(Project, pid) is None:
+            continue
+        r = await ReportService(session).project(pid, start, end, user_id, _role(payload))
+        out.append({k: r[k] for k in ("project_id", "project_name", "totals", "budget", "labor_budget",
+                                      "share_of_budget", "share_of_labor_budget")})
+    return sorted(out, key=lambda x: -x["totals"]["total"])

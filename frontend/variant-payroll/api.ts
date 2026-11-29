@@ -20,6 +20,7 @@ export interface Settings {
   currency_code: string;
   cnss_employee_rate: string;
   cnss_employer_rate: string;
+  leave_days_per_month: string;
 }
 
 export interface Worker {
@@ -37,6 +38,7 @@ export interface Worker {
   start_date: string | null;
   end_date: string | null;
   notes: string | null;
+  leave_opening: string;
   created_at: string;
 }
 
@@ -50,6 +52,7 @@ export interface WorkerInput {
   cnss_enabled?: boolean;
   start_date?: string | null;
   notes?: string | null;
+  leave_opening?: string;
 }
 
 export interface SheetLine {
@@ -202,6 +205,7 @@ export interface PayLine {
   advances: string;
   due: string;
   carry_over: string;
+  loan_installment: string;
   invoice_id: string | null;
   paid: boolean;
   paid_date: string | null;
@@ -321,7 +325,132 @@ export const CLAIM_STATUS_LABEL: Record<ClaimStatus, string> = {
   paid: 'مصروفة',
 };
 
+export interface Loan {
+  id: string;
+  worker_id: string;
+  worker_name: string;
+  project_id: string;
+  loan_date: string;
+  amount: string;
+  installment: string;
+  start_month: string;
+  note: string | null;
+  repaid: string;
+  remaining: string;
+  months_left: number;
+  repayments: { month: string; amount: string }[];
+  created_at: string;
+}
+
+export interface LeaveRow {
+  worker_id: string;
+  worker_name: string;
+  worker_type: WorkerType;
+  since: string | null;
+  months_worked: number;
+  earned: string;
+  opening: string;
+  taken: string;
+  balance: string;
+}
+
+export interface LaborMonth {
+  month: string;
+  status: string;
+  workers: number;
+  gross: number;
+  cnss_employer: number;
+  net: number;
+  tasks: number;
+  total: number;
+  advances_given: number;
+  loans_given: number;
+  salaries_unpaid: number;
+}
+
+export interface LaborWorker {
+  worker_id: string;
+  name: string;
+  type: string;
+  months: number;
+  days: number;
+  absent: number;
+  gross: number;
+  net: number;
+  advances: number;
+  loan_installments: number;
+  tasks: number;
+  total: number;
+}
+
+export interface LaborTotals {
+  gross: number;
+  cnss_employer: number;
+  tasks: number;
+  total: number;
+  advances_given: number;
+  loans_given: number;
+  salaries_unpaid: number;
+  tasks_unpaid: number;
+  loans_open: number;
+}
+
+export interface LaborReport {
+  project_id: string;
+  project_name: string;
+  from: string;
+  to: string;
+  months: LaborMonth[];
+  workers: LaborWorker[];
+  totals: LaborTotals;
+  budget: number;
+  labor_budget: number;
+  share_of_budget: number | null;
+  share_of_labor_budget: number | null;
+}
+
+export type LaborOverviewRow = Pick<
+  LaborReport,
+  'project_id' | 'project_name' | 'totals' | 'budget' | 'labor_budget' | 'share_of_budget' | 'share_of_labor_budget'
+>;
+
+/** Opens WhatsApp with a ready message; the phone is turned into international form for Djibouti (+253). */
+export function whatsappLink(phone: string | null | undefined, text: string): string {
+  let digits = (phone ?? '').replace(/[^0-9]/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits && digits.length <= 8) digits = `253${digits}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+/** CSV that Excel opens with Arabic intact (UTF-8 BOM). */
+export function downloadCsv(filename: string, rows: (string | number | null | undefined)[][]) {
+  const esc = (v: string | number | null | undefined) => {
+    const s = v === null || v === undefined ? '' : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const csv = '\ufeff' + rows.map((r) => r.map(esc).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export const api = {
+  loans: (pid: string) => apiGet<Loan[]>(`${BASE}/projects/${pid}/loans`),
+  createLoan: (
+    pid: string,
+    body: { worker_id: string; loan_date: string; amount: string; installment: string; start_month: string; note?: string | null },
+  ) => apiPost<Loan>(`${BASE}/projects/${pid}/loans`, body),
+  deleteLoan: (pid: string, id: string) => apiDelete<void>(`${BASE}/projects/${pid}/loans/${id}`),
+  leave: (pid: string) => apiGet<LeaveRow[]>(`${BASE}/projects/${pid}/leave`),
+  laborCost: (pid: string, start: string, end: string) =>
+    apiGet<LaborReport>(`${BASE}/projects/${pid}/labor-cost?start=${start}&end=${end}`),
+  laborOverview: (start: string, end: string) =>
+    apiGet<LaborOverviewRow[]>(`${BASE}/labor-cost/overview?start=${start}&end=${end}`),
   tasks: (pid: string) => apiGet<TaskList>(`${BASE}/projects/${pid}/tasks`),
   createTask: (pid: string, body: TaskInput) => apiPost<Task>(`${BASE}/projects/${pid}/tasks`, body),
   updateTask: (pid: string, tid: string, body: Partial<TaskInput> & { status?: 'open' | 'closed' | 'cancelled' }) =>

@@ -10,6 +10,7 @@ import {
   fmtMoney,
   isoDay,
   TASK_STATUS_LABEL,
+  whatsappLink,
   type BoqItem,
   type Claim,
   type Task,
@@ -268,6 +269,20 @@ function printTask(t: Task, projectName: string) {
   w.document.close();
 }
 
+function taskText(t: Task, projectName: string): string {
+  const lines = [
+    `كشف مهمة ${t.code} - ${projectName}`,
+    `${t.title}`,
+    `المنفّذ: ${t.assignee_name}`,
+    `المتفق عليه: ${fmtQty(t.quantity)} ${t.unit} × ${fmtMoney(t.unit_rate)} = ${fmtMoney(t.total)}`,
+    `المنجز المعتمد: ${fmtQty(t.done_qty)} ${t.unit} = ${fmtMoney(t.approved_amount)}`,
+    `المصروف لك: ${fmtMoney(t.paid_amount)}`,
+    `المتبقي لك: ${fmtMoney(t.unpaid_amount)}`,
+    'Variant Architecture Studio',
+  ];
+  return lines.join('\n');
+}
+
 /* ── one task ───────────────────────────────────────────────────────────── */
 
 function ClaimRow({
@@ -524,6 +539,14 @@ function TaskCard({
             <Button size="sm" variant="ghost" onClick={() => printTask(task, projectName)}>
               طباعة كشف المهمة
             </Button>
+            <a
+              href={whatsappLink(task.assignee_phone, taskText(task, projectName))}
+              target="_blank"
+              rel="noreferrer"
+              className="self-center text-sm text-green-700 underline"
+            >
+              إرسال الكشف على واتساب
+            </a>
             {canApprove && active && num(task.done_qty) > 0 && (
               <Button
                 size="sm"
