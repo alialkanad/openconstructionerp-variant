@@ -170,7 +170,7 @@ export interface Advance {
   worker_name: string;
   advance_date: string;
   amount: string;
-  kind: 'advance' | 'expense' | 'carry' | 'credit';
+  kind: 'advance' | 'expense' | 'carry' | 'credit' | 'refund';
   note: string | null;
   payrun_id: string | null;
   apply_month?: string | null;
@@ -466,7 +466,66 @@ export function downloadCsv(filename: string, rows: (string | number | null | un
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export interface CustodyItem {
+  id: string;
+  item_date: string;
+  kind: 'worker' | 'expense' | 'return' | 'payback' | 'carry' | 'to_salary' | 'from_salary';
+  amount: string;
+  worker_id: string | null;
+  worker_name: string;
+  advance_id: string | null;
+  category: string | null;
+  note: string | null;
+  closing: boolean;
+  created_at: string;
+}
+
+export interface Custody {
+  id: string;
+  seq: number;
+  project_id: string;
+  worker_id: string;
+  worker_name: string;
+  worker_phone: string | null;
+  issue_date: string;
+  amount: string;
+  purpose: string | null;
+  status: 'open' | 'closed';
+  closed_date: string | null;
+  close_mode: string | null;
+  carried_from_id: string | null;
+  spent: string;
+  returned: string;
+  balance: string;
+  age_days: number;
+  items: CustodyItem[];
+  created_at: string;
+}
+
+export type CustodyItemInput = {
+  item_date: string;
+  kind: 'worker' | 'expense' | 'return';
+  amount: string;
+  worker_id?: string | null;
+  category?: string | null;
+  note?: string | null;
+};
+
+export type CustodyCloseMode = 'return' | 'carry' | 'advance' | 'cash' | 'salary' | 'none';
+
 export const api = {
+  custody: (pid: string, workerId?: string) =>
+    apiGet<Custody[]>(`${BASE}/projects/${pid}/custody${workerId ? `?worker_id=${workerId}` : ''}`),
+  createCustody: (pid: string, body: { worker_id: string; issue_date: string; amount: string; purpose?: string | null }) =>
+    apiPost<Custody>(`${BASE}/projects/${pid}/custody`, body),
+  deleteCustody: (pid: string, id: string) => apiDelete<void>(`${BASE}/projects/${pid}/custody/${id}`),
+  addCustodyItem: (pid: string, id: string, body: CustodyItemInput) =>
+    apiPost<Custody>(`${BASE}/projects/${pid}/custody/${id}/items`, body),
+  deleteCustodyItem: (pid: string, id: string, itemId: string) =>
+    apiDelete<void>(`${BASE}/projects/${pid}/custody/${id}/items/${itemId}`),
+  closeCustody: (pid: string, id: string, body: { close_date: string; mode: CustodyCloseMode }) =>
+    apiPost<Custody>(`${BASE}/projects/${pid}/custody/${id}/close`, body),
+  reopenCustody: (pid: string, id: string) => apiPost<Custody>(`${BASE}/projects/${pid}/custody/${id}/reopen`, {}),
   loans: (pid: string) => apiGet<Loan[]>(`${BASE}/projects/${pid}/loans`),
   createLoan: (
     pid: string,
@@ -600,6 +659,7 @@ export const ADVANCE_KIND_LABEL: Record<string, string> = labels({
   expense: ['مصروف على حسابه', 'Expense on his account'],
   carry: ['مرحّل من الشهر السابق', 'Carried from last month'],
   credit: ['دفعه عن الشركة', 'Paid for the company'],
+  refund: ['مستحق له من عهدة', 'Owed to him from a float'],
 });
 
 export const ADJ_KIND_LABEL: Record<string, string> = labels({
@@ -613,3 +673,22 @@ export const PAYROLL_STATUS_LABEL: Record<string, string> = labels({
   approved: ['معتمد - بانتظار الصرف', 'Approved - waiting for payment'],
   paid: ['مصروف', 'Paid'],
 });
+
+export const CUSTODY_ITEM_LABEL: Record<string, string> = labels({
+  worker: ['دفع لعامل', 'Paid to a worker'],
+  expense: ['شراء / مصروف', 'Purchase / expense'],
+  return: ['إرجاع نقد', 'Cash returned'],
+  payback: ['دُفع له الفرق نقداً', 'Difference paid to him in cash'],
+  carry: ['نُقل لعهدة جديدة', 'Carried to a new float'],
+  to_salary: ['سلفة على راتبه', 'Advance on his salary'],
+  from_salary: ['أُضيف لحسابه في الرواتب', 'Credited in payroll'],
+});
+
+export const CUSTODY_CATEGORIES: [string, string][] = [
+  ['مواد بناء', 'Building materials'],
+  ['نقل ومواصلات', 'Transport'],
+  ['وجبات وضيافة', 'Meals'],
+  ['إيجار معدات', 'Equipment hire'],
+  ['وقود', 'Fuel'],
+  ['مصروفات عامة', 'General expenses'],
+];

@@ -62,7 +62,7 @@ CREDIT_CATEGORY = "مصروفات عامة"
 
 def signed_amount(a: Advance) -> Decimal:
     """A "credit" is money the worker paid for the company: it reduces what he owes."""
-    return -a.amount if a.kind == "credit" else a.amount
+    return -a.amount if a.kind in ("credit", "refund") else a.amount
 
 
 def credit_invoice_number(a: Advance) -> str:

@@ -439,3 +439,51 @@ class LoanRepayment(Base):
     )
 
     loan: Mapped[Loan] = relationship(back_populates="repayments")
+
+
+class Custody(Base):
+    """Company money held by a person (a float) until he accounts for how it was spent."""
+
+    __tablename__ = "oe_vpay_custody"
+    __table_args__ = (Index("ix_vpay_custody_project_status", "project_id", "status"),)
+
+    project_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, index=True)
+    worker_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_worker.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    seq: Mapped[int] = mapped_column(nullable=False, default=1)
+    issue_date: Mapped[date] = mapped_column(Date, nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    purpose: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="open", server_default="open")
+    closed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    close_mode: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    carried_from_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    items: Mapped[list["CustodyItem"]] = relationship(
+        back_populates="custody", cascade="all, delete-orphan", lazy="selectin",
+        order_by="CustodyItem.item_date",
+    )
+
+
+class CustodyItem(Base):
+    """One line of how a float was used: paid to a worker, spent, returned, or settled at closing."""
+
+    __tablename__ = "oe_vpay_custody_item"
+
+    custody_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(), ForeignKey("oe_vpay_custody.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    item_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # worker | expense | return | payback | carry | to_salary | from_salary
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    worker_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    advance_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    category: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    closing: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    created_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    custody: Mapped[Custody] = relationship(back_populates="items")

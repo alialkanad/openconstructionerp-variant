@@ -247,7 +247,7 @@ class TemplateOut(TemplateIn):
 
 # ── Advances & adjustments ──────────────────────────────────────────────────
 
-AdvanceKind = Literal["advance", "expense", "credit"]
+AdvanceKind = Literal["advance", "expense", "credit", "refund"]
 AdjustmentKind = Literal["bonus", "allowance", "deduction"]
 
 
@@ -513,3 +513,70 @@ class LeaveOut(BaseModel):
     opening: Decimal
     taken: Decimal
     balance: Decimal
+
+
+# ── floats (custody) ────────────────────────────────────────────────────────
+
+CustodyItemKind = Literal["worker", "expense", "return"]
+CustodyCloseMode = Literal["return", "carry", "advance", "cash", "salary", "none"]
+
+
+class CustodyIn(BaseModel):
+    worker_id: uuid.UUID
+    issue_date: date
+    amount: Decimal = Field(gt=0)
+    purpose: str | None = Field(default=None, max_length=1000)
+
+
+class CustodyItemIn(BaseModel):
+    item_date: date
+    kind: CustodyItemKind
+    amount: Decimal = Field(gt=0)
+    worker_id: uuid.UUID | None = None
+    category: str | None = Field(default=None, max_length=100)
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class CustodyCloseIn(BaseModel):
+    close_date: date
+    mode: CustodyCloseMode
+
+
+class CustodyItemOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    item_date: date
+    kind: str
+    amount: Decimal
+    worker_id: uuid.UUID | None
+    worker_name: str = ""
+    advance_id: uuid.UUID | None
+    category: str | None
+    note: str | None
+    closing: bool
+    created_at: datetime
+
+
+class CustodyOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    seq: int
+    project_id: uuid.UUID
+    worker_id: uuid.UUID
+    worker_name: str = ""
+    worker_phone: str | None = None
+    issue_date: date
+    amount: Decimal
+    purpose: str | None
+    status: str
+    closed_date: date | None
+    close_mode: str | None
+    carried_from_id: uuid.UUID | None
+    spent: Decimal = Decimal("0")
+    returned: Decimal = Decimal("0")
+    balance: Decimal = Decimal("0")
+    age_days: int = 0
+    items: list[CustodyItemOut] = []
+    created_at: datetime

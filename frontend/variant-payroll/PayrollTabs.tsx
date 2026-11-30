@@ -281,7 +281,7 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
     </select>
   );
 
-  const advTotal = advances.reduce((s, a) => s + (a.kind === 'credit' ? -1 : 1) * Number(a.amount), 0);
+  const advTotal = advances.reduce((s, a) => s + (a.kind === 'credit' || a.kind === 'refund' ? -1 : 1) * Number(a.amount), 0);
   const balances = payroll?.lines ?? [];
   const selLine = balances.find((l) => l.worker_id === adv.worker_id);
   const monthClosed = !!payroll && payroll.status !== 'preview';
@@ -363,7 +363,7 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
                     </td>
                     <td className="p-1">{a.worker_name}</td>
                     <td className="p-1">{ADVANCE_KIND_LABEL[a.kind] ?? a.kind}</td>
-                    <td className={`p-1 ${a.kind === 'credit' ? 'text-green-700' : ''}`}>{a.kind === 'credit' ? '−' : ''}{fmtMoney(a.amount)}</td>
+                    <td className={`p-1 ${a.kind === 'credit' || a.kind === 'refund' ? 'text-green-700' : ''}`}>{a.kind === 'credit' || a.kind === 'refund' ? '−' : ''}{fmtMoney(a.amount)}</td>
                     <td className="p-1">{a.note}</td>
                     <td className="p-1">
                       {a.payrun_id ? (

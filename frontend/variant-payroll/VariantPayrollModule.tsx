@@ -28,10 +28,11 @@ import {
 import { AdvancesTab, PayrollTab } from './PayrollTabs';
 import { TasksTab } from './TasksTab';
 import { ReportsTab } from './ReportsTab';
+import { CustodyTab } from './CustodyTab';
 import { dirOf, tr } from './i18n';
 import { useTranslation } from 'react-i18next';
 
-type Tab = 'attendance' | 'workers' | 'advances' | 'payroll' | 'tasks' | 'reports' | 'settings';
+type Tab = 'attendance' | 'workers' | 'advances' | 'custody' | 'payroll' | 'tasks' | 'reports' | 'settings';
 
 interface ProjectRow {
   id: string;
@@ -90,6 +91,7 @@ export default function VariantPayrollModule() {
     { id: 'attendance', label: tr("الحضور اليومي", "Daily attendance"), show: true },
     { id: 'workers', label: tr("العمال", "Workers"), show: true },
     { id: 'advances', label: tr("السلف والمكافآت", "Advances & bonuses"), show: true },
+    { id: 'custody', label: tr("العهد", "Floats"), show: true },
     { id: 'payroll', label: tr("كشف الرواتب", "Payroll"), show: true },
     { id: 'tasks', label: tr("مهام بالقطعة", "Piece-rate tasks"), show: true },
     { id: 'reports', label: tr("التقارير", "Reports"), show: true },
@@ -192,6 +194,13 @@ export default function VariantPayrollModule() {
         <AdvancesTab projectId={projectId} isManager={isManager} />
       ) : tab === 'payroll' || tab === ('month' as Tab) ? (
         <PayrollTab projectId={projectId} isManager={isManager} />
+      ) : tab === 'custody' ? (
+        <CustodyTab
+          projectId={projectId}
+          projectName={projects.find((p) => p.id === projectId)?.name ?? ''}
+          isManager={isManager}
+          focusWorker={params.get('worker')}
+        />
       ) : tab === 'reports' ? (
         <ReportsTab projectId={projectId} />
       ) : tab === 'tasks' ? (

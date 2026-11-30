@@ -37,6 +37,19 @@ EN: dict[str, str] = {
     "القرض غير موجود": "Loan not found",
     "القروض بالأقساط للعمال الشهريين فقط. لعامل اليومية سجّل سلفة":
         "Installment loans are for monthly staff only. For a day labourer, record an advance",
+    "إعطاء العهد وإقفالها للمهندس أو المدير فقط": "Only the engineer or a manager can give or close floats",
+    "العهدة غير موجودة": "Float not found",
+    "لا يمكن أن يكون تاريخ العهدة في المستقبل": "The float date cannot be in the future",
+    "احذف سطور الصرف أولاً": "Delete its spending lines first",
+    "العهدة مقفلة": "This float is closed",
+    "العهدة مفتوحة": "This float is open",
+    "لا يمكن أن يكون التاريخ في المستقبل": "The date cannot be in the future",
+    "التاريخ قبل تاريخ العهدة": "The date is before the float was given",
+    "اختر العامل": "Choose the worker",
+    "لا يُدفع لصاحب العهدة من عهدته. سجّلها سلفة عليه عند الإقفال": "The holder cannot pay himself from his float. Record it as an advance on him when closing",
+    "السطر غير موجود": "Line not found",
+    "اختر ماذا يحدث للمتبقي: يُرجع، يُنقل لعهدة جديدة، أو سلفة على راتبه": "Choose what happens to the remainder: returned, carried to a new float, or an advance on his salary",
+    "صرف أكثر من العهدة: اختر هل يُدفع له الفرق نقداً أو يُضاف لحسابه في الرواتب": "He spent more than the float: choose whether the difference is paid to him in cash or credited in payroll",
     "القروض للمهندس أو المدير فقط": "Only the engineer or a manager can record loans",
     "القسط أكبر من مبلغ القرض": "The installment is larger than the loan",
     "الكمية كلها مسجّلة": "All the quantity is already reported",
@@ -73,6 +86,7 @@ EN: dict[str, str] = {
 PATTERNS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"^المتبقي للصرف على هذا الإنجاز (.+) فقط$"), r"Only \1 is left to pay on this claim"),
     (re.compile(r"^المتبقي على هذه المهمة (\S+) (.+) فقط$"), r"Only \1 \2 are left on this task"),
+    (re.compile(r"^العهدة (\d+) المنقول إليها فيها سطور صرف$"), r"Float \1, which the remainder was carried to, already has spending lines"),
 ]
 
 

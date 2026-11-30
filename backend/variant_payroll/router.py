@@ -81,10 +81,15 @@ from app.modules.variant_payroll.schemas import (
     WorkerOut,
     WorkerUpdate,
 )
+from app.modules.variant_payroll.custody import CustodyService
 from app.modules.variant_payroll.i18n_errors import LocalizedRoute
 from app.modules.variant_payroll.payrun import PayRunService
 from app.modules.variant_payroll.schemas import (
     BoqItemOut,
+    CustodyCloseIn,
+    CustodyIn,
+    CustodyItemIn,
+    CustodyOut,
     ClaimDecision,
     ClaimIn,
     ClaimPayIn,
@@ -671,3 +676,83 @@ async def labor_cost_overview(
         out.append({k: r[k] for k in ("project_id", "project_name", "totals", "budget", "labor_budget",
                                       "share_of_budget", "share_of_labor_budget")})
     return sorted(out, key=lambda x: -x["totals"]["total"])
+
+
+# ── floats (custody) ────────────────────────────────────────────────────────
+
+
+@router.get("/projects/{project_id}/custody", response_model=list[CustodyOut], dependencies=READ)
+async def list_custody(
+    project_id: uuid.UUID, user_id: CurrentUserId, session: SessionDep, worker_id: uuid.UUID | None = None
+) -> list[CustodyOut]:
+    await verify_project_access(project_id, user_id, session)
+    return await CustodyService(session).list(project_id, worker_id)
+
+
+@router.post("/projects/{project_id}/custody", response_model=CustodyOut, status_code=201, dependencies=ATTEND)
+async def create_custody(
+    project_id: uuid.UUID, data: CustodyIn, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> CustodyOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = CustodyService(session)
+    c = await svc.create(project_id, data, user_id, _role(payload))
+    await session.commit()
+    return await svc.one(project_id, c.id)
+
+
+@router.delete("/projects/{project_id}/custody/{custody_id}", status_code=204, dependencies=ATTEND)
+async def delete_custody(
+    project_id: uuid.UUID, custody_id: uuid.UUID, user_id: CurrentUserId, payload: CurrentUserPayload,
+    session: SessionDep,
+) -> None:
+    await verify_project_access(project_id, user_id, session)
+    await CustodyService(session).delete(project_id, custody_id, user_id, _role(payload))
+    await session.commit()
+
+
+@router.post("/projects/{project_id}/custody/{custody_id}/items", response_model=CustodyOut, status_code=201,
+             dependencies=ATTEND)
+async def add_custody_item(
+    project_id: uuid.UUID, custody_id: uuid.UUID, data: CustodyItemIn, user_id: CurrentUserId, session: SessionDep
+) -> CustodyOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = CustodyService(session)
+    await svc.add_item(project_id, custody_id, data, user_id)
+    await session.commit()
+    session.expire_all()
+    return await svc.one(project_id, custody_id)
+
+
+@router.delete("/projects/{project_id}/custody/{custody_id}/items/{item_id}", status_code=204, dependencies=ATTEND)
+async def delete_custody_item(
+    project_id: uuid.UUID, custody_id: uuid.UUID, item_id: uuid.UUID, user_id: CurrentUserId, session: SessionDep
+) -> None:
+    await verify_project_access(project_id, user_id, session)
+    await CustodyService(session).delete_item(project_id, custody_id, item_id)
+    await session.commit()
+
+
+@router.post("/projects/{project_id}/custody/{custody_id}/close", response_model=CustodyOut, dependencies=ATTEND)
+async def close_custody(
+    project_id: uuid.UUID, custody_id: uuid.UUID, data: CustodyCloseIn, user_id: CurrentUserId,
+    payload: CurrentUserPayload, session: SessionDep,
+) -> CustodyOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = CustodyService(session)
+    await svc.close(project_id, custody_id, data, user_id, _role(payload))
+    await session.commit()
+    session.expire_all()
+    return await svc.one(project_id, custody_id)
+
+
+@router.post("/projects/{project_id}/custody/{custody_id}/reopen", response_model=CustodyOut, dependencies=ATTEND)
+async def reopen_custody(
+    project_id: uuid.UUID, custody_id: uuid.UUID, user_id: CurrentUserId, payload: CurrentUserPayload,
+    session: SessionDep,
+) -> CustodyOut:
+    await verify_project_access(project_id, user_id, session)
+    svc = CustodyService(session)
+    await svc.reopen(project_id, custody_id, user_id, _role(payload))
+    await session.commit()
+    session.expire_all()
+    return await svc.one(project_id, custody_id)

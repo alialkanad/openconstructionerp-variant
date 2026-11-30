@@ -112,7 +112,7 @@ class ReportService:
             unpaid = pm.money(sum((ln.due for ln in lines if not ln.paid), ZERO)) if pr and pr.status != "preview" else ZERO
             t_month = [(c, t) for c, t in claims if ms <= c.claim_date <= me]
             tasks = pm.money(sum((c.amount for c, _ in t_month), ZERO))
-            adv = pm.money(sum((a.amount for a in advances if ms <= a.advance_date <= me and a.kind != "credit"), ZERO))
+            adv = pm.money(sum((a.amount for a in advances if ms <= a.advance_date <= me and a.kind not in ("credit", "refund")), ZERO))
             lent = pm.money(sum((ln.amount for ln in loans_given if ms <= ln.loan_date <= me), ZERO))
             rows.append(
                 {
