@@ -247,7 +247,7 @@ class TemplateOut(TemplateIn):
 
 # ── Advances & adjustments ──────────────────────────────────────────────────
 
-AdvanceKind = Literal["advance", "expense"]
+AdvanceKind = Literal["advance", "expense", "credit"]
 AdjustmentKind = Literal["bonus", "allowance", "deduction"]
 
 

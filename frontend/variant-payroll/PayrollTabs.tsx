@@ -225,7 +225,7 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
     qc.invalidateQueries({ queryKey: ['vpay-payroll', projectId] });
   };
 
-  const [adv, setAdv] = useState({ worker_id: '', advance_date: isoDay(new Date()), amount: '', kind: 'advance' as 'advance' | 'expense', note: '' });
+  const [adv, setAdv] = useState({ worker_id: '', advance_date: isoDay(new Date()), amount: '', kind: 'advance' as 'advance' | 'expense' | 'credit', note: '' });
   const addAdv = useMutation({
     mutationFn: () => api.addAdvance(projectId, { ...adv, note: adv.note || null }),
     onSuccess: (a) => {
@@ -281,7 +281,7 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
     </select>
   );
 
-  const advTotal = advances.reduce((s, a) => s + Number(a.amount), 0);
+  const advTotal = advances.reduce((s, a) => s + (a.kind === 'credit' ? -1 : 1) * Number(a.amount), 0);
   const balances = payroll?.lines ?? [];
   const selLine = balances.find((l) => l.worker_id === adv.worker_id);
   const monthClosed = !!payroll && payroll.status !== 'preview';
@@ -315,10 +315,11 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
           <select
             className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm"
             value={adv.kind}
-            onChange={(e) => setAdv({ ...adv, kind: e.target.value as 'advance' | 'expense' })}
+            onChange={(e) => setAdv({ ...adv, kind: e.target.value as 'advance' | 'expense' | 'credit' })}
           >
             <option value="advance">{tr("سلفة", "Advance")}</option>
             <option value="expense">{tr("مصروف على حسابه", "Expense on his account")}</option>
+            <option value="credit">{tr("دفعه عن الشركة (يُنقص ما عليه ويُسجَّل مصروف شركة)", "Paid for the company (reduces what he owes, booked as company expense)")}</option>
           </select>
           <Input placeholder={tr("ملاحظة", "Note")} value={adv.note} onChange={(e) => setAdv({ ...adv, note: e.target.value })} />
         </div>
@@ -362,7 +363,7 @@ export function AdvancesTab({ projectId, isManager }: { projectId: string; isMan
                     </td>
                     <td className="p-1">{a.worker_name}</td>
                     <td className="p-1">{ADVANCE_KIND_LABEL[a.kind] ?? a.kind}</td>
-                    <td className="p-1">{fmtMoney(a.amount)}</td>
+                    <td className={`p-1 ${a.kind === 'credit' ? 'text-green-700' : ''}`}>{a.kind === 'credit' ? '−' : ''}{fmtMoney(a.amount)}</td>
                     <td className="p-1">{a.note}</td>
                     <td className="p-1">
                       {a.payrun_id ? (

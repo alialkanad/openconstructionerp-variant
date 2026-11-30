@@ -57,6 +57,18 @@ def _next_month(month: str) -> str:
     return f"{y + (m == 12):04d}-{(m % 12) + 1:02d}"
 
 
+CREDIT_CATEGORY = "مصروفات عامة"
+
+
+def signed_amount(a: Advance) -> Decimal:
+    """A "credit" is money the worker paid for the company: it reduces what he owes."""
+    return -a.amount if a.kind == "credit" else a.amount
+
+
+def credit_invoice_number(a: Advance) -> str:
+    return f"MSR-{str(a.id)[:8]}"
+
+
 def _advance_in_month(month: str, start: date, end: date):
     """Advances deducted in ``month``: those moved to it, those dated in it, and earlier carry-overs."""
     return or_(
@@ -127,7 +139,61 @@ class PayRunService:
         )
         self.session.add(a)
         await self.session.flush()
+        if a.kind == "credit":
+            await self._credit_invoice(project_id, a, user_id)
         return a
+
+    async def _credit_invoice(self, project_id: uuid.UUID, a: Advance, user_id: str) -> None:
+        """Book what the worker paid for the company as a company expense, settled through his account."""
+        from app.modules.finance.schemas import InvoiceCreate, InvoiceLineItemCreate, InvoiceUpdate, PaymentCreate
+        from app.modules.finance.service import FinanceService
+
+        w = await self.session.get(Worker, a.worker_id)
+        settings = await self.base.get_settings(project_id)
+        if w is not None and w.contact_id is None:
+            w.contact_id = await self.base._ensure_contact(w.name, w.phone, user_id)
+        name = w.name if w else ""
+        desc = f"مصروفات دفعها {name} عن الشركة" + (f": {a.note}" if a.note else "")
+        fin = FinanceService(self.session)
+        inv = await fin.create_invoice(
+            InvoiceCreate(
+                project_id=project_id,
+                contact_id=str(w.contact_id) if w and w.contact_id else None,
+                invoice_direction="payable",
+                invoice_number=credit_invoice_number(a),
+                invoice_date=a.advance_date.isoformat(),
+                currency_code=settings.currency_code,
+                amount_subtotal=str(a.amount),
+                tax_amount="0",
+                amount_total=str(a.amount),
+                notes=desc + "\nسُوّي من حسابه في الرواتب (يُنقص ما عليه من سلف).",
+                line_items=[
+                    InvoiceLineItemCreate(
+                        description=desc[:500],
+                        quantity="1",
+                        unit="lot",
+                        unit_rate=str(a.amount),
+                        amount=str(a.amount),
+                        cost_category=CREDIT_CATEGORY,
+                    )
+                ],
+                metadata={"variant_payroll": {"advance_id": str(a.id), "credit": True}},
+            ),
+            user_id=user_id,
+        )
+        await fin.approve_invoice(inv.id, actor_id=user_id)
+        await fin.create_payment(
+            PaymentCreate(
+                invoice_id=inv.id,
+                payment_date=a.advance_date.isoformat(),
+                amount=str(a.amount),
+                currency_code=settings.currency_code,
+                reference=f"مقاصة من حساب {name} في الرواتب",
+            ),
+            actor_id=user_id,
+        )
+        await fin.update_invoice(inv.id, InvoiceUpdate(status="paid"))
+        await self.session.flush()
 
     async def delete_advance(self, project_id: uuid.UUID, advance_id: uuid.UUID) -> None:
         a = await self.session.get(Advance, advance_id)
@@ -135,6 +201,23 @@ class PayRunService:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "السلفة غير موجودة")
         if a.payrun_id is not None or a.kind == "carry":
             raise HTTPException(status.HTTP_409_CONFLICT, "خُصم في شهر مقفل")
+        if a.kind == "credit":
+            from app.modules.finance.models import Invoice
+            from app.modules.finance.schemas import InvoiceUpdate
+            from app.modules.finance.service import FinanceService
+
+            inv_id = (
+                await self.session.execute(
+                    select(Invoice.id).where(
+                        Invoice.project_id == project_id, Invoice.invoice_number == credit_invoice_number(a)
+                    )
+                )
+            ).scalar_one_or_none()
+            if inv_id is not None:
+                try:
+                    await FinanceService(self.session).update_invoice(inv_id, InvoiceUpdate(status="cancelled"))
+                except Exception:  # noqa: BLE001
+                    logger.warning("variant_payroll: could not cancel credit invoice %s", inv_id)
         await self.session.delete(a)
         await self.session.flush()
 
@@ -193,7 +276,7 @@ class PayRunService:
         ).scalars().all()
         adv_by: dict[uuid.UUID, Decimal] = {}
         for a in adv:
-            adv_by[a.worker_id] = adv_by.get(a.worker_id, ZERO) + a.amount
+            adv_by[a.worker_id] = adv_by.get(a.worker_id, ZERO) + signed_amount(a)
         adj = (
             await self.session.execute(
                 select(Adjustment).where(Adjustment.project_id == project_id, Adjustment.month == month)

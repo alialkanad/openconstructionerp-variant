@@ -170,7 +170,7 @@ export interface Advance {
   worker_name: string;
   advance_date: string;
   amount: string;
-  kind: 'advance' | 'expense' | 'carry';
+  kind: 'advance' | 'expense' | 'carry' | 'credit';
   note: string | null;
   payrun_id: string | null;
   apply_month?: string | null;
@@ -495,7 +495,7 @@ export const api = {
   advances: (pid: string, month: string) => apiGet<Advance[]>(`${BASE}/projects/${pid}/advances?month=${month}`),
   addAdvance: (
     pid: string,
-    body: { worker_id: string; advance_date: string; amount: string; kind: 'advance' | 'expense'; note?: string | null },
+    body: { worker_id: string; advance_date: string; amount: string; kind: 'advance' | 'expense' | 'credit'; note?: string | null },
   ) => apiPost<Advance>(`${BASE}/projects/${pid}/advances`, body),
   deleteAdvance: (pid: string, id: string) => apiDelete<void>(`${BASE}/projects/${pid}/advances/${id}`),
   adjustments: (pid: string, month: string) =>
@@ -599,6 +599,7 @@ export const ADVANCE_KIND_LABEL: Record<string, string> = labels({
   advance: ['سلفة', 'Advance'],
   expense: ['مصروف على حسابه', 'Expense on his account'],
   carry: ['مرحّل من الشهر السابق', 'Carried from last month'],
+  credit: ['دفعه عن الشركة', 'Paid for the company'],
 });
 
 export const ADJ_KIND_LABEL: Record<string, string> = labels({
