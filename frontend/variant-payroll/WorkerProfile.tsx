@@ -209,8 +209,8 @@ export default function WorkerProfile() {
                         </div>
                       </div>
                       <div className="text-end">
-                        <div className={`font-semibold ${num(l.due) < 0 ? 'text-red-600' : ''}`}>{fmtMoney(l.due)}</div>
-                        <div className="text-xs text-content-tertiary">{tr('المتبقي', 'left')}</div>
+                        <div className={`font-semibold ${l.paid ? 'text-green-700' : num(l.due) < 0 ? 'text-red-600' : ''}`}>{fmtMoney(l.due)}</div>
+                        <div className="text-xs text-content-tertiary">{l.paid ? tr('صُرف له', 'paid to him') : tr('المتبقي له', 'still owed')}</div>
                       </div>
                     </button>
                     {openMonth === key && (

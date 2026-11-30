@@ -66,11 +66,23 @@ class ProfileService:
         start = min(start, today)
 
         # ── salary month by month ───────────────────────────────────────────
+        # Up to this month, or later when an advance was moved to a later month.
+        last = (
+            await self.session.execute(
+                select(Advance.apply_month).where(Advance.worker_id == worker.id, Advance.apply_month.is_not(None))
+            )
+        ).scalars().all()
+        end = today
+        if last:
+            lm = max(last)
+            end = max(end, _bounds(lm)[0])
         prs = PayRunService(self.session)
         months = []
-        for month in _months(start, today):
+        for month in _months(start, end):
             ms, me = _bounds(month)
             projects = [a.project_id for a, _ in assigns if a.from_date <= me and (a.to_date is None or a.to_date >= ms)]
+            if not projects and worker.project_id and ms > today:
+                projects = [worker.project_id]
             for pid in dict.fromkeys(projects):
                 pr = await prs.payroll(pid, month, user_id, role)
                 ln = next((x for x in pr.lines if x.worker_id == worker.id), None)
