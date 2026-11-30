@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { useTranslation } from 'react-i18next';
 import { dirOf, isAr, tr } from './i18n';
+import { TimelinePrintPanel } from './TimelinePrint';
 
 interface ProjectRow {
   id: string;
@@ -94,7 +95,9 @@ function ActivityCard({
   open,
   onToggle,
   onSaved,
+  onPrint,
 }: {
+  onPrint: () => void;
   a: Activity;
   today: string;
   span: { start: Date; end: Date };
@@ -199,6 +202,13 @@ function ActivityCard({
           </Button>
         </div>
       )}
+      {open && (
+        <div className="mt-2">
+          <Button size="sm" variant="ghost" onClick={onPrint}>
+            {tr('معاينة وطباعة جدول هذه المهمة', "Preview and print this task's timeline")}
+          </Button>
+        </div>
+      )}
       {open && canEdit && milestone && st !== 'done' && (
         <div className="mt-3 border-t border-border-light pt-3">
           <Button variant="primary" disabled={save.isPending} onClick={() => save.mutate(100)}>
@@ -249,6 +259,7 @@ export default function ProjectTimeline() {
 
   const [filter, setFilter] = useState<Filter>('now');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [printIds, setPrintIds] = useState<string[] | null>(null);
 
   const acts = useMemo(
     () =>
@@ -407,6 +418,9 @@ export default function ProjectTimeline() {
                   ? tr(`المشروع متقدم على الخطة بحوالي ${(overall - planned).toFixed(0)} نقطة.`, `Ahead of plan by about ${(overall - planned).toFixed(0)} points.`)
                   : tr('المشروع ماشٍ حسب الخطة تقريباً.', 'Roughly on plan.')}
             </div>
+            <Button size="sm" variant="secondary" onClick={() => setPrintIds(acts.map((a) => a.id))}>
+              {tr('معاينة وطباعة الجدول (كله أو مهمة معينة)', 'Preview and print (all or one task)')}
+            </Button>
             <div className="flex flex-wrap gap-2 text-xs">
               <Badge variant="success">{tr('منجز', 'Done')} {count('done')}</Badge>
               <Badge variant="blue">{tr('جارٍ', 'Running')} {count('running')}</Badge>
@@ -414,6 +428,17 @@ export default function ProjectTimeline() {
               <Badge variant="neutral">{tr('قادم', 'Upcoming')} {count('upcoming')}</Badge>
             </div>
           </div>
+
+          {printIds && (
+            <TimelinePrintPanel
+              key={printIds.join(',')}
+              project={projects.find((p) => p.id === projectId)?.name ?? ''}
+              schedule={schedules.find((x) => x.id === scheduleId)?.name ?? ''}
+              acts={acts}
+              initial={printIds}
+              onClose={() => setPrintIds(null)}
+            />
+          )}
 
           <div className="sticky top-0 z-10 -mx-3 flex gap-1 overflow-x-auto bg-surface-secondary/90 px-3 py-2 backdrop-blur sm:mx-0 sm:rounded-xl">
             {FILTERS.map(([k, label, n]) => (
@@ -457,6 +482,7 @@ export default function ProjectTimeline() {
                     open={openId === a.id}
                     onToggle={() => setOpenId(openId === a.id ? null : a.id)}
                     onSaved={refresh}
+                    onPrint={() => setPrintIds([a.id])}
                   />
                 ))}
               </div>
@@ -473,6 +499,7 @@ export default function ProjectTimeline() {
                   open={openId === a.id}
                   onToggle={() => setOpenId(openId === a.id ? null : a.id)}
                   onSaved={refresh}
+                  onPrint={() => setPrintIds([a.id])}
                 />
               ))}
             </div>
