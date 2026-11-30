@@ -61,9 +61,17 @@ export function buildTimelineHtml(opts: {
   const ticks: { at: number; label: string }[] = [];
   const t = d0(start);
   t.setDate(1);
+  const months = Math.max(1, span / 30.4);
+  const step = months > 24 ? 3 : months > 12 ? 2 : 1; // fewer labels on long schedules
+  let i = 0;
   while (t.getTime() <= d0(end).getTime()) {
     const at = Math.max(0, ((t.getTime() - s0) / DAY / span) * 100);
-    ticks.push({ at, label: `${(ar ? AR_M : EN_M)[t.getMonth()]}${t.getMonth() === 0 || ticks.length === 0 ? ' ' + t.getFullYear() : ''}` });
+    const prev = ticks.length ? ticks[ticks.length - 1]!.at : -100;
+    const first = ticks.length === 0;
+    if (i % step === 0 && at - prev >= 6) {
+      ticks.push({ at, label: `${(ar ? AR_M : EN_M)[t.getMonth()]}${t.getMonth() === 0 || first ? ' ' + t.getFullYear() : ''}` });
+    }
+    i += 1;
     t.setMonth(t.getMonth() + 1);
   }
   const todayAt = today >= start && today <= end ? pos(today) : null;
