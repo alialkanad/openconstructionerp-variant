@@ -1,14 +1,16 @@
 // Variant monthly payroll - frontend module manifest.
 import { lazy } from 'react';
-import { CalendarCheck, CalendarRange, Smartphone } from 'lucide-react';
+import { CalendarCheck, CalendarRange, LayoutGrid, Smartphone } from 'lucide-react';
 import type { ModuleManifest } from '../_types';
 import './mobile-fixes.css';
 import './phoneToolbar';
+import './projectHubButton';
 
 const VariantPayrollModule = lazy(() => import('./VariantPayrollModule'));
 const ProjectTimeline = lazy(() => import('./ProjectTimeline'));
 const PhoneToolbarPage = lazy(() => import('./PhoneToolbarPage'));
 const WorkerProfile = lazy(() => import('./WorkerProfile'));
+const ProjectHub = lazy(() => import('./ProjectHub'));
 
 export const manifest: ModuleManifest = {
   id: 'variant-payroll',
@@ -30,6 +32,11 @@ export const manifest: ModuleManifest = {
       component: ProjectTimeline,
     },
     {
+      path: '/project-hub',
+      title: 'لوحة المشروع',
+      component: ProjectHub,
+    },
+    {
       path: '/worker-profile',
       title: 'ملف العامل',
       component: WorkerProfile,
@@ -41,6 +48,12 @@ export const manifest: ModuleManifest = {
     },
   ],
   navItems: [
+    {
+      labelKey: 'nav.variant_project_hub',
+      to: '/project-hub',
+      icon: LayoutGrid,
+      group: 'grp_overview',
+    },
     {
       labelKey: 'nav.variant_payroll',
       to: '/monthly-payroll',
@@ -64,6 +77,7 @@ export const manifest: ModuleManifest = {
     ar: {
       'nav.variant_payroll': 'الرواتب الشهرية',
       'nav.variant_timeline': 'الجدول الزمني للمشاريع',
+      'nav.variant_project_hub': 'لوحة المشروع',
       'nav.variant_phone_toolbar': 'أزرار الجوال العلوية',
       'variant_payroll.title': 'الرواتب الشهرية',
       'variant_payroll.desc': 'حضور العمال اليومي، الرواتب الشهرية وعمال اليومية، مع تذكير المشرف واعتماد المهندس.',
@@ -84,6 +98,7 @@ export const manifest: ModuleManifest = {
     en: {
       'nav.variant_payroll': 'Monthly payroll',
       'nav.variant_timeline': 'Project timeline',
+      'nav.variant_project_hub': 'Project page',
       'nav.variant_phone_toolbar': 'Phone top-bar buttons',
       'variant_payroll.title': 'Monthly payroll',
       'variant_payroll.desc': 'Daily site attendance, monthly salaries and day labour, with foreman reminders and engineer approval.',

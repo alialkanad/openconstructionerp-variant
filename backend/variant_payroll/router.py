@@ -770,3 +770,16 @@ async def worker_profile(
     svc = PayrollService(session)
     w = await _worker_with_access(svc, worker_id, user_id, session)
     return await ProfileService(session).profile(w, user_id, _role(payload))
+
+
+# ── project page ────────────────────────────────────────────────────────────
+
+
+@router.get("/projects/{project_id}/hub", dependencies=READ)
+async def project_hub(
+    project_id: uuid.UUID, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> dict:
+    from app.modules.variant_payroll.hub import HubService
+
+    await verify_project_access(project_id, user_id, session)
+    return await HubService(session).hub(project_id, user_id, _role(payload))

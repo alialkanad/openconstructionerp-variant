@@ -535,7 +535,58 @@ export interface WorkerProfile {
   };
 }
 
+export interface ProjectHub {
+  project: { id: string; name: string; description: string; status: string; currency: string };
+  month: string;
+  workers: {
+    id: string;
+    name: string;
+    trade: string | null;
+    phone: string | null;
+    worker_type: WorkerType;
+    salary: string;
+    days_present: string;
+    earned: string;
+    due: string;
+    float_held: string;
+  }[];
+  payroll: { status: Payroll['status']; gross: string; net: string; due: string; missing_sheets: string[] };
+  custody: { open: number; outstanding: string; old: { id: string; seq: number; holder: string; days: number; balance: string }[] };
+  tasks: { open: number; total: number; pending_claims: number; unpaid: string };
+  money: {
+    expenses?: string;
+    expenses_paid?: string;
+    by_category?: { category: string; amount: string }[];
+    sales_count?: number;
+    sales?: string;
+    received?: string;
+    to_collect?: string;
+    budget?: string;
+    budget_used_pct?: string | null;
+  };
+  schedule: {
+    activities: number;
+    progress: number;
+    done: number;
+    running: { name: string; progress: number; end: string }[];
+    late: { name: string; progress: number; end: string }[];
+    late_count: number;
+    next: { name: string; start: string }[];
+    start: string;
+    end: string;
+  } | null;
+  alerts: (
+    | { kind: 'missing_sheets'; count: number; last: string }
+    | { kind: 'sheets_waiting'; count: number; first: string }
+    | { kind: 'claims_waiting'; count: number }
+    | { kind: 'old_float'; holder: string; days: number; balance: string; seq: number }
+    | { kind: 'late_activities'; count: number }
+    | { kind: 'payroll_unpaid'; month: string }
+  )[];
+}
+
 export const api = {
+  projectHub: (pid: string) => apiGet<ProjectHub>(`${BASE}/projects/${pid}/hub`),
   workerProfile: (wid: string) => apiGet<WorkerProfile>(`${BASE}/workers/${wid}/profile`),
   custody: (pid: string, workerId?: string) =>
     apiGet<Custody[]>(`${BASE}/projects/${pid}/custody${workerId ? `?worker_id=${workerId}` : ''}`),
