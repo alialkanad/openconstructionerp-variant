@@ -202,22 +202,9 @@ class PayRunService:
         if a.payrun_id is not None or a.kind == "carry":
             raise HTTPException(status.HTTP_409_CONFLICT, "خُصم في شهر مقفل")
         if a.kind == "credit":
-            from app.modules.finance.models import Invoice
-            from app.modules.finance.schemas import InvoiceUpdate
-            from app.modules.finance.service import FinanceService
+            from app.modules.variant_payroll.fin_util import reverse_invoice
 
-            inv_id = (
-                await self.session.execute(
-                    select(Invoice.id).where(
-                        Invoice.project_id == project_id, Invoice.invoice_number == credit_invoice_number(a)
-                    )
-                )
-            ).scalar_one_or_none()
-            if inv_id is not None:
-                try:
-                    await FinanceService(self.session).update_invoice(inv_id, InvoiceUpdate(status="cancelled"))
-                except Exception:  # noqa: BLE001
-                    logger.warning("variant_payroll: could not cancel credit invoice %s", inv_id)
+            await reverse_invoice(self.session, project_id, credit_invoice_number(a), "إلغاء مبلغ دفعه عن الشركة")
         await self.session.delete(a)
         await self.session.flush()
 

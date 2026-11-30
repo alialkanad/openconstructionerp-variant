@@ -148,22 +148,9 @@ class CustodyService:
         await fin.update_invoice(inv.id, InvoiceUpdate(status="paid"))
 
     async def _cancel_invoice(self, c: Custody, it: CustodyItem) -> None:
-        from app.modules.finance.models import Invoice
-        from app.modules.finance.schemas import InvoiceUpdate
-        from app.modules.finance.service import FinanceService
+        from app.modules.variant_payroll.fin_util import reverse_invoice
 
-        inv_id = (
-            await self.session.execute(
-                select(Invoice.id).where(
-                    Invoice.project_id == c.project_id, Invoice.invoice_number == item_invoice_number(c, it)
-                )
-            )
-        ).scalar_one_or_none()
-        if inv_id is not None:
-            try:
-                await FinanceService(self.session).update_invoice(inv_id, InvoiceUpdate(status="cancelled"))
-            except Exception:  # noqa: BLE001
-                logger.warning("variant_payroll: could not cancel float invoice %s", inv_id)
+        await reverse_invoice(self.session, c.project_id, item_invoice_number(c, it), f"إلغاء سطر من عهدة {c.seq}")
 
     async def _advance(self, c: Custody, worker_id: uuid.UUID, day: date, amount: Decimal, kind: str,
                        note: str, user_id: str) -> uuid.UUID:
