@@ -1,6 +1,6 @@
 // Variant monthly payroll - main page (workers, daily attendance, month, settings).
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Badge, Button, Input } from '@/shared/ui';
 import { getErrorMessage } from '@/shared/lib/api';
@@ -1057,7 +1057,7 @@ function WorkersTab({
               {workers.map((w) => (
                 <tr key={w.id} className={`border-t border-border-light ${w.active ? '' : 'opacity-50'}`}>
                   <td className="p-2">
-                    <div className="font-medium">{w.name}</div>
+                    <Link to={`/worker-profile?worker=${w.id}`} className="font-medium text-oe-blue hover:underline">{w.name}</Link>
                     <div className="text-xs text-content-tertiary">{[w.trade, w.phone].filter(Boolean).join(' · ')}</div>
                   </td>
                   <td className="p-2">{TYPE_LABEL[w.worker_type]}</td>

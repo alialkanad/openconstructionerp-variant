@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 // Variant monthly payroll - phase 2 tabs: advances & bonuses, and the payroll sheet.
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -676,7 +677,7 @@ export function PayrollTab({ projectId, isManager }: { projectId: string; isMana
                 return (
                   <tr key={l.worker_id} className="border-t border-border-light">
                     <td className="p-2">
-                      <div className="font-medium">{l.worker_name}</div>
+                      <Link to={`/worker-profile?worker=${l.worker_id}`} className="font-medium text-oe-blue hover:underline">{l.worker_name}</Link>
                       <div className="text-xs text-content-tertiary">{TYPE_LABEL[l.worker_type]}</div>
                     </td>
                     <td className="p-2 whitespace-nowrap">

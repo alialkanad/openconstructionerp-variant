@@ -513,7 +513,30 @@ export type CustodyItemInput = {
 
 export type CustodyCloseMode = 'return' | 'carry' | 'advance' | 'cash' | 'salary' | 'none';
 
+export interface WorkerProfile {
+  worker: Worker;
+  project_name: string;
+  assignments: Assignment[];
+  months: { month: string; project_id: string; project_name: string; status: Payroll['status']; line: PayLine }[];
+  attendance: { date: string; project_name: string; sheet_status: string; status: LineStatus; paid_amount: string; notes: string | null }[];
+  advances: (Advance & { project_name: string })[];
+  adjustments: (Adjustment & { project_name: string })[];
+  loans: Loan[];
+  custody: Custody[];
+  tasks: Task[];
+  leave: LeaveRow | null;
+  summary: {
+    earned_total: string;
+    owed: string;
+    float_held: string;
+    loans_left: string;
+    open_tasks: number;
+    leave_balance: string | null;
+  };
+}
+
 export const api = {
+  workerProfile: (wid: string) => apiGet<WorkerProfile>(`${BASE}/workers/${wid}/profile`),
   custody: (pid: string, workerId?: string) =>
     apiGet<Custody[]>(`${BASE}/projects/${pid}/custody${workerId ? `?worker_id=${workerId}` : ''}`),
   createCustody: (pid: string, body: { worker_id: string; issue_date: string; amount: string; purpose?: string | null }) =>

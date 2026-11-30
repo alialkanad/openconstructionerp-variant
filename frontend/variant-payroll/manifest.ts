@@ -8,6 +8,7 @@ import './phoneToolbar';
 const VariantPayrollModule = lazy(() => import('./VariantPayrollModule'));
 const ProjectTimeline = lazy(() => import('./ProjectTimeline'));
 const PhoneToolbarPage = lazy(() => import('./PhoneToolbarPage'));
+const WorkerProfile = lazy(() => import('./WorkerProfile'));
 
 export const manifest: ModuleManifest = {
   id: 'variant-payroll',
@@ -27,6 +28,11 @@ export const manifest: ModuleManifest = {
       path: '/project-timeline',
       title: 'الجدول الزمني',
       component: ProjectTimeline,
+    },
+    {
+      path: '/worker-profile',
+      title: 'ملف العامل',
+      component: WorkerProfile,
     },
     {
       path: '/phone-toolbar',

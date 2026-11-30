@@ -756,3 +756,17 @@ async def reopen_custody(
     await session.commit()
     session.expire_all()
     return await svc.one(project_id, custody_id)
+
+
+# ── worker profile ──────────────────────────────────────────────────────────
+
+
+@router.get("/workers/{worker_id}/profile", dependencies=READ)
+async def worker_profile(
+    worker_id: uuid.UUID, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> dict:
+    from app.modules.variant_payroll.profile import ProfileService
+
+    svc = PayrollService(session)
+    w = await _worker_with_access(svc, worker_id, user_id, session)
+    return await ProfileService(session).profile(w, user_id, _role(payload))
