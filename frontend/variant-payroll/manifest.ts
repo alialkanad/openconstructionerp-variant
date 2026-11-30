@@ -11,6 +11,7 @@ const ProjectTimeline = lazy(() => import('./ProjectTimeline'));
 const PhoneToolbarPage = lazy(() => import('./PhoneToolbarPage'));
 const WorkerProfile = lazy(() => import('./WorkerProfile'));
 const ProjectHub = lazy(() => import('./ProjectHub'));
+const MailSettings = lazy(() => import('./MailSettings'));
 
 export const manifest: ModuleManifest = {
   id: 'variant-payroll',
@@ -30,6 +31,11 @@ export const manifest: ModuleManifest = {
       path: '/project-timeline',
       title: 'الجدول الزمني',
       component: ProjectTimeline,
+    },
+    {
+      path: '/mail-settings',
+      title: 'إعدادات البريد',
+      component: MailSettings,
     },
     {
       path: '/project-hub',

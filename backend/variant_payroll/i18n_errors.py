@@ -37,6 +37,10 @@ EN: dict[str, str] = {
     "القرض غير موجود": "Loan not found",
     "القروض بالأقساط للعمال الشهريين فقط. لعامل اليومية سجّل سلفة":
         "Installment loans are for monthly staff only. For a day labourer, record an advance",
+    "إعدادات البريد للمدير فقط": "Only an admin can change the email settings",
+    "أدخل خادم البريد (SMTP)": "Enter the mail server (SMTP)",
+    "استخدم المنفذ 587 (المنفذ 465 غير مدعوم في هذا التطبيق)": "Use port 587 (port 465 is not supported by this app)",
+    "أدخل البريد الذي سنرسل إليه رسالة التجربة": "Enter the address to send the test email to",
     "إعطاء العهد وإقفالها للمهندس أو المدير فقط": "Only the engineer or a manager can give or close floats",
     "العهدة غير موجودة": "Float not found",
     "لا يمكن أن يكون تاريخ العهدة في المستقبل": "The float date cannot be in the future",

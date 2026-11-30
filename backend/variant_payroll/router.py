@@ -783,3 +783,58 @@ async def project_hub(
 
     await verify_project_access(project_id, user_id, session)
     return await HubService(session).hub(project_id, user_id, _role(payload))
+
+
+# ── outbound email settings (admin) ─────────────────────────────────────────
+
+
+def _require_admin(payload: dict) -> None:
+    if _role(payload) != "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "إعدادات البريد للمدير فقط")
+
+
+@router.get("/admin/mail-config")
+async def get_mail_config(user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep) -> dict:
+    from app.modules.variant_payroll import mailcfg
+
+    _require_admin(payload)
+    return mailcfg.public(await mailcfg.load(session))
+
+
+@router.put("/admin/mail-config")
+async def put_mail_config(
+    data: dict, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> dict:
+    from app.modules.variant_payroll import mailcfg
+
+    _require_admin(payload)
+    if not (data.get("host") or "").strip():
+        raise HTTPException(422, "أدخل خادم البريد (SMTP)")
+    if int(data.get("port") or 587) == 465:
+        raise HTTPException(422, "استخدم المنفذ 587 (المنفذ 465 غير مدعوم في هذا التطبيق)")
+    cfg = await mailcfg.save(session, data, user_id)
+    await session.commit()
+    mailcfg.apply(cfg)
+    return mailcfg.public(cfg)
+
+
+@router.post("/admin/mail-config/test")
+async def test_mail_config(
+    data: dict, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> dict:
+    from app.core.email import EmailMessage, get_email_service
+
+    _require_admin(payload)
+    to = (data.get("to") or "").strip()
+    if not to:
+        raise HTTPException(422, "أدخل البريد الذي سنرسل إليه رسالة التجربة")
+    html = (
+        "<div dir='rtl' style='font-family:Tahoma,Arial'><h3>رسالة تجربة</h3>"
+        "<p>إذا وصلتك هذه الرسالة فالبريد يعمل، ورسائل استعادة كلمة المرور ستصل للمستخدمين.</p>"
+        "<p dir='ltr'>Test email: outbound email is working.</p></div>"
+    )
+    result = await get_email_service().send(
+        EmailMessage(to=to, subject="رسالة تجربة من النظام / Test email", html_body=html, tags=["variant_mail_test"])
+    )
+    return {"ok": bool(getattr(result, "ok", False) or getattr(result, "success", False)),
+            "backend": getattr(result, "backend", ""), "reason": getattr(result, "reason", "")}

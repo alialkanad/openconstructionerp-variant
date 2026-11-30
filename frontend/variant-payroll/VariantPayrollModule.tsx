@@ -1208,6 +1208,11 @@ function SettingsTab({ projectId }: { projectId: string }) {
   );
   return (
     <div className={`${box} space-y-4 max-w-2xl`}>
+      {useAuthStore.getState().userRole === 'admin' && (
+        <Link to="/mail-settings" className="block rounded-lg bg-surface-secondary p-3 text-sm text-oe-blue hover:underline">
+          {tr("إعدادات البريد (لرسائل استعادة كلمة المرور) ←", "Email settings (for password recovery) →")}
+        </Link>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="text-sm space-y-1">
           <div>{tr("المشرف (الفورمن) — يسجل الحضور ويستلم التذكير", "Foreman — records attendance and gets the reminder")}</div>

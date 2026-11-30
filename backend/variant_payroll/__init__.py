@@ -35,6 +35,7 @@ async def on_startup() -> None:
             _t._TEMPLATES.setdefault(key, text)
     except Exception:  # notifications optional
         pass
-    from app.modules.variant_payroll import reminder
+    from app.modules.variant_payroll import mailcfg, reminder
 
     reminder.start()
+    await mailcfg.apply_from_db()
