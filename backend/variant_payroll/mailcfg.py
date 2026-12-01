@@ -115,3 +115,83 @@ def public(cfg: MailConfig | None) -> dict:
         "active_host": s.smtp_host,
         "reset_link_base": s.resolved_frontend_url,
     }
+
+
+# ── Google sign-in ──────────────────────────────────────────────────────────
+
+GOOGLE_ISSUER = "https://accounts.google.com"
+
+
+async def load_sso(session: AsyncSession):
+    from app.modules.variant_payroll.models import SsoConfig
+
+    return (await session.execute(select(SsoConfig).limit(1))).scalars().first()
+
+
+def apply_sso(cfg) -> None:
+    """Turn the app's built-in OpenID Connect sign-in on for Google (or off)."""
+    from app.config import get_settings
+
+    if cfg is None:
+        return
+    s = get_settings()
+    on = bool(cfg.enabled and cfg.client_id and cfg.client_secret_enc)
+    object.__setattr__(s, "oidc_enabled", on)
+    if on:
+        object.__setattr__(s, "oidc_issuer_url", GOOGLE_ISSUER)
+        object.__setattr__(s, "oidc_client_id", cfg.client_id.strip())
+        object.__setattr__(s, "oidc_client_secret", decrypt(cfg.client_secret_enc))
+        object.__setattr__(s, "oidc_scopes", "openid email profile")
+        object.__setattr__(s, "oidc_auto_create_users", bool(cfg.allow_signup))
+        object.__setattr__(s, "oidc_default_role", cfg.default_role or "viewer")
+    try:
+        from app.modules.users import oidc
+
+        oidc.clear_caches()
+    except Exception:  # noqa: BLE001
+        pass
+    logger.info("variant_payroll: Google sign-in %s", "on" if on else "off")
+
+
+async def save_sso(session: AsyncSession, data: dict, user_id: str):
+    from app.modules.variant_payroll.models import SsoConfig
+
+    cfg = await load_sso(session)
+    if cfg is None:
+        cfg = SsoConfig()
+        session.add(cfg)
+    cfg.client_id = (data.get("client_id") or "").strip()
+    if data.get("client_secret"):
+        cfg.client_secret_enc = encrypt(data["client_secret"].strip())
+    cfg.enabled = bool(data.get("enabled"))
+    cfg.allow_signup = bool(data.get("allow_signup", True))
+    role = data.get("default_role") or "viewer"
+    cfg.default_role = role if role in ("viewer", "editor") else "viewer"
+    cfg.updated_by = user_id
+    await session.flush()
+    return cfg
+
+
+def public_sso(cfg) -> dict:
+    from app.config import get_settings
+
+    s = get_settings()
+    return {
+        "client_id": cfg.client_id if cfg else "",
+        "has_secret": bool(cfg and cfg.client_secret_enc),
+        "enabled": bool(cfg and cfg.enabled),
+        "allow_signup": cfg.allow_signup if cfg else True,
+        "default_role": cfg.default_role if cfg else "viewer",
+        "active": bool(s.oidc_enabled and s.oidc_issuer_url == GOOGLE_ISSUER),
+        "redirect_uri": f"{s.resolved_frontend_url}/auth/oidc/callback",
+    }
+
+
+async def apply_sso_from_db() -> None:
+    from app.database import async_session_factory
+
+    try:
+        async with async_session_factory() as session:
+            apply_sso(await load_sso(session))
+    except Exception:  # noqa: BLE001
+        logger.info("variant_payroll: no stored Google sign-in settings applied")

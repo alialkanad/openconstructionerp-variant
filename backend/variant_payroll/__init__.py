@@ -39,3 +39,7 @@ async def on_startup() -> None:
 
     reminder.start()
     await mailcfg.apply_from_db()
+    await mailcfg.apply_sso_from_db()
+    from app.modules.variant_payroll import welcome
+
+    welcome.register()

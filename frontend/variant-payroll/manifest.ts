@@ -5,6 +5,7 @@ import type { ModuleManifest } from '../_types';
 import './mobile-fixes.css';
 import './phoneToolbar';
 import './projectHubButton';
+import './googleLabel';
 
 const VariantPayrollModule = lazy(() => import('./VariantPayrollModule'));
 const ProjectTimeline = lazy(() => import('./ProjectTimeline'));

@@ -838,3 +838,46 @@ async def test_mail_config(
     )
     return {"ok": bool(getattr(result, "ok", False) or getattr(result, "success", False)),
             "backend": getattr(result, "backend", ""), "reason": getattr(result, "reason", "")}
+
+
+@router.get("/admin/sso-config")
+async def get_sso_config(user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep) -> dict:
+    from app.modules.variant_payroll import mailcfg
+
+    _require_admin(payload)
+    return mailcfg.public_sso(await mailcfg.load_sso(session))
+
+
+@router.put("/admin/sso-config")
+async def put_sso_config(
+    data: dict, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> dict:
+    from app.modules.variant_payroll import mailcfg
+
+    _require_admin(payload)
+    if data.get("enabled") and not (data.get("client_id") or "").strip():
+        raise HTTPException(422, "أدخل Client ID من Google")
+    cfg = await mailcfg.save_sso(session, data, user_id)
+    if cfg.enabled and not cfg.client_secret_enc:
+        raise HTTPException(422, "أدخل Client secret من Google")
+    await session.commit()
+    mailcfg.apply_sso(cfg)
+    return mailcfg.public_sso(cfg)
+
+
+@router.post("/admin/welcome")
+async def resend_welcome(
+    data: dict, user_id: CurrentUserId, payload: CurrentUserPayload, session: SessionDep
+) -> dict:
+    from sqlalchemy import func as _f
+
+    from app.modules.users.models import User
+    from app.modules.variant_payroll.welcome import send_welcome
+
+    _require_admin(payload)
+    email = (data.get("email") or "").strip().lower()
+    u = (await session.execute(select(User).where(_f.lower(User.email) == email))).scalars().first()
+    if u is None:
+        raise HTTPException(404, "لا يوجد مستخدم بهذا البريد")
+    result = await send_welcome(str(u.id), delay=0, any_user=True)
+    return {"ok": result == "sent", "reason": result}

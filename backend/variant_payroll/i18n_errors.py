@@ -37,6 +37,9 @@ EN: dict[str, str] = {
     "القرض غير موجود": "Loan not found",
     "القروض بالأقساط للعمال الشهريين فقط. لعامل اليومية سجّل سلفة":
         "Installment loans are for monthly staff only. For a day labourer, record an advance",
+    "أدخل Client ID من Google": "Enter the Client ID from Google",
+    "أدخل Client secret من Google": "Enter the Client secret from Google",
+    "لا يوجد مستخدم بهذا البريد": "No user with this email",
     "إعدادات البريد للمدير فقط": "Only an admin can change the email settings",
     "أدخل خادم البريد (SMTP)": "Enter the mail server (SMTP)",
     "استخدم المنفذ 587 (المنفذ 465 غير مدعوم في هذا التطبيق)": "Use port 587 (port 465 is not supported by this app)",

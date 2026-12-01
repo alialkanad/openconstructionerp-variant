@@ -506,3 +506,16 @@ class MailConfig(Base):
     frontend_url: Mapped[str | None] = mapped_column(String(255), nullable=True)
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
     updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class SsoConfig(Base):
+    """Google sign-in settings entered by an admin in the app (one row)."""
+
+    __tablename__ = "oe_vpay_sso_config"
+
+    client_id: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    client_secret_enc: Mapped[str | None] = mapped_column(Text, nullable=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    allow_signup: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="true")
+    default_role: Mapped[str] = mapped_column(String(20), nullable=False, default="viewer", server_default="viewer")
+    updated_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
